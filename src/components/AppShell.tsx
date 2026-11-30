@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Button, Header, HeaderGlobalAction, HeaderGlobalBar, HeaderMenuButton, HeaderName, HeaderPanel, SideNav,
+  SideNavDivider, SideNavItems, SideNavLink, SkipToContent, Tag, Theme,
+} from '@carbon/react';
+import {
+  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Reset, UserAvatar, UserProfile,
+} from '@carbon/icons-react';
+import { datasetRepository } from '../db/repository';
+import DangerConfirmModal from './DangerConfirmModal';
+import { useThemeMode } from '../theme';
+import { useAuth } from '../auth';
+import { hasRole, ROLE_INFO, type Role } from '../types/auth';
+
+const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role }[] = [
+  { to: '/', label: 'Dashboard', icon: Dashboard },
+  { to: '/upload', label: 'Upload dataset', icon: CloudUpload, role: 'publisher' },
+  { to: '/catalogue', label: 'Data catalogue', icon: DataBase },
+  { to: '/coverage', label: 'Coverage map', icon: Map },
+];
+
+export default function AppShell() {
+  const [expanded, setExpanded] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { mode, toggle } = useThemeMode();
+  const { user, logout } = useAuth();
+
+  const go = (e: React.MouseEvent | null, to: string) => {
+    e?.preventDefault();
+    setExpanded(false);
+    setUserOpen(false);
+    navigate(to);
+  };
+  const isActive = (to: string) =>
+    to === '/' ? pathname === '/' : pathname.startsWith(to) || (to === '/catalogue' && pathname.startsWith('/datasets'));
+
+  return (
+    <Theme theme="g100">
+      <Header aria-label="Kenya NSDI Geoportal">
+        <SkipToContent />
+        <HeaderMenuButton
+          aria-label={expanded ? 'Close menu' : 'Open menu'}
+          isActive={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        />
+        <HeaderName href="/" prefix="Kenya NSDI" onClick={(e: React.MouseEvent) => go(e, '/')}>
+          Geoportal
+        </HeaderName>
+        <HeaderGlobalBar>
+          {hasRole(user, 'admin') && (
+            <HeaderGlobalAction
+              aria-label="Load 1,000 synthetic records (stress test)"
+              tooltipAlignment="end"
+              onClick={async () => {
+                if (confirm('Add 1,000 synthetic test records to the demo database? Use "Reset demo database" to remove them.')) {
+                  await datasetRepository.loadSynthetic?.(1000);
+                }
+              }}
+            >
+              <Chemistry size={20} />
+            </HeaderGlobalAction>
+          )}
+          {hasRole(user, 'admin') && (
+            <HeaderGlobalAction
+              aria-label="Reset demo database"
+              tooltipAlignment="end"
+              onClick={() => setResetOpen(true)}
+            >
+              <Reset size={20} />
+            </HeaderGlobalAction>
+          )}
+          <HeaderGlobalAction
+            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            tooltipAlignment="end"
+            onClick={toggle}
+          >
+            {mode === 'dark' ? <Light size={20} /> : <Asleep size={20} />}
+          </HeaderGlobalAction>
+          {user ? (
+            <HeaderGlobalAction
+              aria-label={`Account: ${user.name}`}
+              tooltipAlignment="end"
+              isActive={userOpen}
+              onClick={() => setUserOpen((v) => !v)}
+            >
+              <UserAvatar size={20} />
+            </HeaderGlobalAction>
+          ) : (
+            <HeaderGlobalAction
+              aria-label="Log in"
+              tooltipAlignment="end"
+              onClick={() => navigate('/login', { state: { from: pathname } })}
+            >
+              <LoginIcon size={20} />
+            </HeaderGlobalAction>
+          )}
+        </HeaderGlobalBar>
+
+        {user && (
+          <HeaderPanel expanded={userOpen} aria-label="Account menu">
+            <div className="user-panel">
+              <div className="user-panel__name">{user.name}</div>
+              <div className="user-panel__meta">{user.email}</div>
+              <div className="user-panel__meta">{user.organisation}</div>
+              <div><Tag type="blue" size="sm">{ROLE_INFO[user.role].label}</Tag></div>
+              <Button kind="tertiary" size="md" renderIcon={UserProfile} onClick={() => go(null, '/account')}>
+                Account &amp; API keys
+              </Button>
+              <Button
+                kind="ghost"
+                size="md"
+                renderIcon={Logout}
+                onClick={() => {
+                  // Leave protected pages first so the route guard doesn't bounce to /login
+                  setUserOpen(false);
+                  navigate('/');
+                  setTimeout(logout, 0);
+                }}
+              >
+                Log out
+              </Button>
+            </div>
+          </HeaderPanel>
+        )}
+
+        <SideNav aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
+          <SideNavItems>
+            {NAV.filter((n) => !n.role || !user || hasRole(user, n.role)).map(({ to, label, icon }) => (
+              <SideNavLink key={to} href={to} renderIcon={icon} isActive={isActive(to)} onClick={(e: React.MouseEvent) => go(e, to)}>
+                {label}
+              </SideNavLink>
+            ))}
+            <SideNavDivider />
+            {user ? (
+              <SideNavLink href="/account" renderIcon={UserProfile} isActive={pathname === '/account'} onClick={(e: React.MouseEvent) => go(e, '/account')}>
+                Account &amp; API keys
+              </SideNavLink>
+            ) : (
+              <SideNavLink href="/login" renderIcon={LoginIcon} onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/login', { state: { from: pathname } }); }}>
+                Log in
+              </SideNavLink>
+            )}
+            <SideNavLink href="https://www.iso.org/standard/26020.html" target="_blank" rel="noreferrer">
+              ISO 19115 reference
+            </SideNavLink>
+          </SideNavItems>
+        </SideNav>
+      </Header>
+      {hasRole(user, 'admin') && (
+        <Theme theme={mode === 'dark' ? 'g100' : 'white'}>
+          <DangerConfirmModal
+            open={resetOpen}
+            label="Administration"
+            heading="Reset the demo database?"
+            consequences={[
+              <>Every dataset record is replaced with the 12 original sample records.</>,
+              <>All uploads, review decisions and the synthetic stress-test records are deleted.</>,
+              <>User accounts and API keys are not affected.</>,
+            ]}
+            confirmLabel="Yes, reset database"
+            cancelLabel="No, keep current data"
+            countdown={5}
+            onCancel={() => setResetOpen(false)}
+            onConfirm={async () => {
+              await datasetRepository.reset();
+              setResetOpen(false);
+            }}
+          />
+        </Theme>
+      )}
+    </Theme>
+  );
+}

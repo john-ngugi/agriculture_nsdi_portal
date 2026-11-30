@@ -1,0 +1,880 @@
+// Carbon Design System — fonts are loaded from Google Fonts in index.html
+@use '@carbon/react/scss/config' with (
+  $css--font-face: false
+);
+@use '@carbon/react';
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/theme' as *;
+@use '@carbon/react/scss/type' as *;
+@use '@carbon/react/scss/breakpoint' as *;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: $background;
+  color: $text-primary;
+}
+
+// ---------- Layout ----------
+.app-content {
+  padding: calc(48px + #{$spacing-07}) $spacing-07 $spacing-09;
+  min-height: 100vh;
+  background: $background;
+
+  @include breakpoint(lg) {
+    margin-left: 16rem; // SideNav width
+  }
+
+  @include breakpoint-down(md) {
+    padding: calc(48px + #{$spacing-05}) $spacing-05 $spacing-07;
+  }
+}
+
+.page-header {
+  margin-bottom: $spacing-07;
+
+  .cds--breadcrumb {
+    margin-bottom: $spacing-03;
+  }
+
+  h1 {
+    @include type-style('heading-05');
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-04;
+    align-items: center;
+  }
+
+  p {
+    @include type-style('body-01');
+    color: $text-secondary;
+    margin-top: $spacing-03;
+    max-width: 48rem;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-05;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+}
+
+// ---------- KPI tiles ----------
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 1px;
+  margin-bottom: $spacing-07;
+}
+
+.kpi {
+  background: $layer-01;
+  padding: $spacing-05;
+  min-height: 8rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+
+  &__label {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    display: flex;
+    gap: $spacing-03;
+    align-items: center;
+  }
+
+  &__value {
+    @include type-style('heading-05');
+    font-weight: 300;
+    margin-top: $spacing-05;
+  }
+
+  &__note {
+    @include type-style('label-01');
+    color: $text-helper;
+  }
+}
+
+// ---------- Panels ----------
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: $spacing-05;
+  margin-bottom: $spacing-05;
+}
+
+// Cards share a row and grow to fill it; they wrap when there isn't room
+.panel-grid--flow {
+  display: flex;
+  flex-wrap: wrap;
+
+  > .panel {
+    box-sizing: border-box; // basis includes padding
+    flex: 1 1 20.5rem; // 328px minimum before wrapping (3 per row from ~1366px screens)
+  }
+
+  > .panel--wide {
+    flex-basis: 100%;
+  }
+}
+
+.panel {
+  background: $layer-01;
+  padding: $spacing-05;
+  min-width: 0;
+
+  &__title {
+    @include type-style('heading-02');
+    margin-bottom: $spacing-05;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  &--wide {
+    grid-column: 1 / -1;
+  }
+
+
+}
+
+// ---------- Map ----------
+.extent-map {
+  width: 100%;
+  background: $layer-02;
+  position: relative;
+  z-index: 0;
+
+  .leaflet-container {
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05;
+  @include type-style('label-01');
+  color: $text-secondary;
+  margin-top: $spacing-04;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-02;
+  }
+
+  i {
+    width: 12px;
+    height: 12px;
+    display: inline-block;
+  }
+}
+
+// ---------- Upload wizard ----------
+.wizard {
+  background: $layer-01;
+
+  &__steps {
+    padding: $spacing-05;
+    overflow-x: auto;
+    border-bottom: 1px solid $border-subtle-01;
+  }
+
+  &__body {
+    padding: $spacing-07 $spacing-05;
+    display: grid;
+    gap: $spacing-06;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 1px;
+
+    .cds--btn {
+      flex: 0 1 16rem;
+      min-height: 4rem;
+      align-items: flex-start;
+    }
+  }
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: $spacing-06;
+}
+
+.section-title {
+  @include type-style('heading-03');
+  margin-bottom: $spacing-02;
+}
+
+.section-desc {
+  @include type-style('body-01');
+  color: $text-secondary;
+  margin-bottom: $spacing-05;
+}
+
+.iso-ref {
+  @include type-style('label-01');
+  font-family: 'IBM Plex Mono', monospace;
+  color: $text-helper;
+}
+
+.harvest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 1px;
+  background: $layer-02;
+  border: 1px solid $border-subtle-01;
+
+  div {
+    background: $layer-02;
+    padding: $spacing-04;
+  }
+
+  dt {
+    @include type-style('label-01');
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style('body-compact-01');
+    margin-top: $spacing-02;
+    word-break: break-word;
+  }
+}
+
+// ---------- Definition list (detail page) ----------
+.meta-dl {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  @include type-style('body-compact-01');
+
+  dt,
+  dd {
+    padding: $spacing-04 0;
+    border-bottom: 1px solid $border-subtle-01;
+  }
+
+  dt {
+    color: $text-secondary;
+    padding-right: $spacing-05;
+  }
+
+  dd {
+    word-break: break-word;
+  }
+
+  @include breakpoint-down(md) {
+    grid-template-columns: 1fr;
+
+    dt {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+  }
+}
+
+.mono {
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.toolbar-filters {
+  display: flex;
+  gap: $spacing-03;
+  align-items: center;
+  padding: 0 $spacing-03;
+
+  .cds--dropdown__wrapper {
+    min-width: 10rem;
+  }
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02;
+}
+
+// ---------- Dark mode map tiles ----------
+:root[data-theme='dark'] .tiles-invertible {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+
+:root[data-theme='dark'] .leaflet-container {
+  background: $layer-02;
+}
+
+// ---------- Service endpoints ----------
+.endpoint {
+  display: grid;
+  gap: $spacing-03;
+  padding: $spacing-05 0;
+  border-bottom: 1px solid $border-subtle-01;
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-03;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__name {
+    @include type-style('heading-01');
+  }
+
+  &__desc {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+  }
+
+  .cds--snippet {
+    max-width: 100%;
+  }
+}
+
+// ---------- Login ----------
+.login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: $background;
+
+  @include breakpoint(lg) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  &__form-col {
+    padding: $spacing-07 $spacing-05;
+    display: flex;
+    flex-direction: column;
+
+    @include breakpoint(md) {
+      padding: $spacing-07 $spacing-09;
+    }
+  }
+
+  &__brand {
+    @include type-style('body-compact-01');
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: $spacing-10;
+  }
+
+  &__form {
+    width: 100%;
+    max-width: 25rem;
+  }
+
+  &__title {
+    @include type-style('heading-05');
+  }
+
+  &__sub {
+    @include type-style('body-01');
+    color: $text-secondary;
+    margin-top: $spacing-03;
+  }
+
+  &__submit {
+    width: 100%;
+    max-width: none;
+  }
+
+  &__hint {
+    @include type-style('label-01');
+    color: $text-helper;
+    border-top: 1px solid $border-subtle-01;
+    padding-top: $spacing-05;
+  }
+
+  &__aside {
+    display: none;
+    background: #161616;
+    color: #f4f4f4;
+    position: relative;
+    overflow: hidden;
+
+    @include breakpoint(lg) {
+      display: flex;
+      align-items: flex-end;
+    }
+
+    // abstract contour pattern — no imagery dependency
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        repeating-radial-gradient(circle at 70% 35%, transparent 0 22px, rgba(69, 137, 255, 0.18) 22px 23px),
+        repeating-radial-gradient(circle at 30% 80%, transparent 0 30px, rgba(8, 189, 186, 0.12) 30px 31px);
+    }
+  }
+
+  &__aside-inner {
+    position: relative;
+    padding: $spacing-10 $spacing-09;
+    max-width: 40rem;
+  }
+
+  &__eyebrow {
+    @include type-style('body-compact-01');
+    color: #78a9ff;
+  }
+
+  &__headline {
+    font-size: 2.625rem;
+    line-height: 1.19;
+    font-weight: 300;
+    margin: $spacing-05 0 $spacing-07;
+  }
+
+  &__points {
+    @include type-style('body-01');
+    color: #c6c6c6;
+    display: grid;
+    gap: $spacing-03;
+    list-style: square inside;
+  }
+}
+
+// ---------- Account ----------
+.user-panel {
+  padding: $spacing-05;
+  display: grid;
+  gap: $spacing-03;
+
+  &__name {
+    @include type-style('heading-02');
+  }
+
+  &__meta {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+  }
+
+  .cds--btn {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.form-panel {
+  background: $layer-01;
+  padding: $spacing-06 $spacing-05;
+  display: grid;
+  gap: $spacing-06;
+  max-width: 56rem;
+}
+
+.secret-box {
+  display: grid;
+  gap: $spacing-05;
+}
+
+// ---------- Layer control ----------
+.layer-control {
+  display: grid;
+  gap: $spacing-06;
+
+  fieldset legend,
+  &__heading {
+    @include type-style('heading-01');
+    margin-bottom: $spacing-03;
+  }
+
+  &__group {
+    display: grid;
+    gap: $spacing-02;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+
+    .cds--checkbox-wrapper {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .cds--checkbox-label-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__swatch {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+
+  &__datasets {
+    margin-left: $spacing-06;
+    display: grid;
+    gap: $spacing-02;
+  }
+}
+
+// ---------- Map overlay legend (density) ----------
+.map-overlay-legend {
+  position: absolute;
+  left: $spacing-03;
+  bottom: $spacing-06;
+  z-index: 500;
+  background: $layer-01;
+  border: 1px solid $border-subtle-01;
+  padding: $spacing-03 $spacing-04;
+  @include type-style('label-01');
+  color: $text-secondary;
+
+  &__title {
+    color: $text-primary;
+    margin-bottom: $spacing-02;
+  }
+
+  &__bins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-03;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: $spacing-02;
+    }
+
+    i {
+      width: 12px;
+      height: 12px;
+      display: inline-block;
+    }
+  }
+}
+
+.layer-control__results {
+  display: grid;
+  gap: 1px;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.layer-result {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  background: $layer-02;
+  padding-left: $spacing-03;
+
+  &--focused {
+    box-shadow: inset 3px 0 0 #ff832b;
+  }
+
+  .cds--checkbox-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cds--checkbox-label-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.layer-control__note {
+  @include type-style('label-01');
+  color: $text-helper;
+  margin-top: $spacing-03;
+}
+
+// ---------- CSV mapper ----------
+.csv-mapper {
+  display: grid;
+  gap: $spacing-06;
+
+  &__coords {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: $spacing-05;
+    align-items: end;
+
+    @include breakpoint-down(lg) {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+
+      > :last-child {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+}
+
+// ---------- Sheet preview ----------
+.cds--data-table tr.sheet-preview__header td {
+  background: $layer-selected-01;
+  font-weight: 600;
+
+  &:first-child {
+    box-shadow: inset 3px 0 0 $interactive;
+  }
+}
+
+.cds--data-table tr.sheet-preview__skipped td {
+  color: $text-disabled;
+}
+
+// ---------- Danger confirmation ----------
+.danger-modal {
+  .cds--modal-container,
+  &.cds--modal-container {
+    border-top: 3px solid $support-error;
+  }
+
+  &__body {
+    display: grid;
+    gap: $spacing-05;
+  }
+
+  &__lead {
+    display: flex;
+    gap: $spacing-03;
+    align-items: flex-start;
+    @include type-style('body-01');
+  }
+
+  &__icon {
+    fill: $support-error;
+    flex: none;
+  }
+
+  &__list {
+    display: grid;
+    gap: $spacing-03;
+    background: var(--cds-notification-background-error, #fff1f1);
+    border-left: 3px solid $support-error;
+    padding: $spacing-05;
+    @include type-style('body-compact-01');
+
+    li {
+      display: flex;
+      gap: $spacing-03;
+      align-items: flex-start;
+    }
+
+    svg {
+      fill: $support-error;
+      flex: none;
+      margin-top: 1px;
+    }
+  }
+
+  &__details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 1px;
+    background: $layer-02;
+    border: 1px solid $border-subtle-01;
+
+    div {
+      background: $layer-02;
+      padding: $spacing-03 $spacing-04;
+    }
+
+    dt {
+      @include type-style('label-01');
+      color: $text-secondary;
+    }
+
+    dd {
+      @include type-style('body-compact-01');
+      word-break: break-word;
+    }
+  }
+
+  &__error {
+    @include type-style('body-compact-01');
+    color: $text-error;
+  }
+
+  // keep the safe choice visibly emphasised
+  .cds--modal-footer .cds--btn--primary {
+    font-weight: 600;
+  }
+}
+
+// ---------- Danger zone section ----------
+.danger-zone {
+  margin-top: $spacing-07;
+  border: 1px solid $support-error;
+  background: $layer-01;
+
+  &__head {
+    padding: $spacing-04 $spacing-05;
+    border-bottom: 1px solid $support-error;
+    background: var(--cds-notification-background-error, #fff1f1);
+    display: flex;
+    gap: $spacing-03;
+    align-items: center;
+    @include type-style('heading-02');
+    color: $text-error;
+
+    svg {
+      fill: $support-error;
+    }
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-05;
+    justify-content: space-between;
+    align-items: center;
+    padding: $spacing-05;
+  }
+
+  &__title {
+    @include type-style('heading-01');
+  }
+
+  &__desc {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    margin-top: $spacing-02;
+    max-width: 40rem;
+  }
+}
+
+// ---------- Service status ----------
+.svc-status {
+  display: grid;
+  gap: $spacing-04;
+  container-type: inline-size;
+
+  &__summary {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+    padding: $spacing-03 $spacing-03 $spacing-03 $spacing-04;
+    background: $layer-02;
+    border-left: 3px solid $border-strong-01;
+    @include type-style('heading-01');
+
+    &--ok { border-left-color: $support-success; svg { fill: $support-success; } }
+    &--warn { border-left-color: $support-warning; svg { fill: $support-warning; } }
+    &--down { border-left-color: $support-error; svg { fill: $support-error; } }
+
+    .cds--btn svg { fill: $icon-primary; }
+  }
+
+  &__summary-text {
+    flex: 1;
+  }
+
+  &__checked {
+    @include type-style('label-01');
+    color: $text-helper;
+    font-weight: 400;
+  }
+
+  &__list {
+    display: grid;
+    gap: 1px;
+    background: $border-subtle-01;
+    border: 1px solid $border-subtle-01;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto auto;
+    gap: $spacing-04;
+    align-items: center;
+    background: $layer-01;
+    padding: $spacing-04;
+
+    // narrow card (e.g. three cards in a row): metrics move under the name
+    @container (max-width: 30rem) {
+      grid-template-columns: 20px minmax(0, 1fr) auto;
+      row-gap: $spacing-02;
+
+      .svc-status__metrics {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        text-align: left;
+      }
+    }
+  }
+
+  &__icon {
+    display: flex;
+
+    &--ok svg { fill: $support-success; }
+    &--warn svg { fill: $support-warning; }
+    &--down svg { fill: $support-error; }
+  }
+
+  &__name {
+    @include type-style('heading-01');
+  }
+
+  &__meta,
+  &__msg {
+    @include type-style('label-01');
+    color: $text-secondary;
+    margin-top: $spacing-01;
+  }
+
+  &__msg {
+    color: $text-primary;
+  }
+
+  &__metrics {
+    display: flex;
+    gap: $spacing-05;
+    text-align: right;
+
+    dt {
+      @include type-style('label-01');
+      color: $text-helper;
+    }
+
+    dd {
+      @include type-style('body-compact-01');
+      font-family: 'IBM Plex Mono', monospace;
+    }
+  }
+
+  &__slow {
+    color: $text-error;
+  }
+
+  &__note {
+    @include type-style('label-01');
+    color: $text-helper;
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-02;
+    align-items: center;
+  }
+}

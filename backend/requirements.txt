@@ -1,0 +1,15 @@
+# Planned API for the NSDI portal (not installed yet).
+# Activate the venv first:  .\.venv\Scripts\Activate.ps1
+fastapi
+uvicorn[standard]
+sqlalchemy
+geoalchemy2
+psycopg[binary]
+python-multipart
+pydantic-settings
+# Server-side harvesting / validation of uploads
+rasterio
+fiona
+pyproj
+shapely
+lxml
