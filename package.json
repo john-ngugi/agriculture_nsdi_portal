@@ -1,0 +1,42 @@
+{
+  "name": "kenya-nsdi-portal",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@carbon/charts-react": "^1.27.27",
+    "@carbon/icons-react": "^11.92.0",
+    "@carbon/react": "^1.121.0",
+    "d3": "^7.9.2",
+    "fflate": "^0.8.3",
+    "geotiff": "^3.0.5",
+    "leaflet": "^1.9.4",
+    "papaparse": "^5.7.1",
+    "proj4": "^2.23.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-leaflet": "^5.0.0",
+    "react-router-dom": "^7.18.7",
+    "read-excel-file": "^9.3.20",
+    "sass": "^1.108.2",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.6",
+    "@types/papaparse": "^5.5.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}
