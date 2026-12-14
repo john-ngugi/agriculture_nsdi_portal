@@ -1,4 +1,4 @@
-/** NSDI portal roles, lowest → highest privilege */
+/** Datahub roles, lowest → highest privilege */
 export const ROLES = ['viewer', 'publisher', 'steward', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 

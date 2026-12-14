@@ -1,4 +1,4 @@
-# Planned API for the NSDI portal (not installed yet).
+# Planned API for the Kenya Agriculture Datahub (not installed yet).
 # Activate the venv first:  .\.venv\Scripts\Activate.ps1
 fastapi
 uvicorn[standard]

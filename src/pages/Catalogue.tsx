@@ -76,7 +76,7 @@ export default function Catalogue() {
           <div>
             <h1>Data catalogue</h1>
             <p>
-              Search datasets registered in the NSDI. Published rasters are available through WMS and WCS; vectors through
+              Search datasets registered in the datahub. Published rasters are available through WMS and WCS; vectors through
               WFS and OGC API – Features, in the output format of your choice.
             </p>
           </div>

@@ -29,7 +29,7 @@ export default function App() {
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
           <Route element={<ShellLayout />}>
-            {/* Discovery is public, as in most NSDI portals */}
+            {/* Discovery is public, as in most open data portals */}
             <Route path="/" element={<Dashboard />} />
             <Route path="/catalogue" element={<Catalogue />} />
             <Route path="/datasets/:id" element={<DatasetDetail />} />

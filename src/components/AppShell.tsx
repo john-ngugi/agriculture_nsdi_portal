@@ -40,7 +40,7 @@ export default function AppShell() {
 
   return (
     <Theme theme="g100">
-      <Header aria-label="Kenya NSDI Geoportal">
+      <Header aria-label="Kenya Agriculture Datahub">
         <SkipToContent />
         <HeaderMenuButton
           aria-label={expanded ? 'Close menu' : 'Open menu'}
@@ -48,8 +48,8 @@ export default function AppShell() {
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
         />
-        <HeaderName href="/" prefix="Kenya NSDI" onClick={(e: React.MouseEvent) => go(e, '/')}>
-          Geoportal
+        <HeaderName href="/" prefix="Kenya Agriculture" onClick={(e: React.MouseEvent) => go(e, '/')}>
+          Datahub
         </HeaderName>
         <HeaderGlobalBar>
           {hasRole(user, 'admin') && (

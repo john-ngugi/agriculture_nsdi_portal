@@ -9,7 +9,7 @@ import { formatNumber } from '../lib/format';
 import ExtentMap, { DEFAULT_LAYERS, TypeLegend, resolveDisplay, type MapLayers } from '../components/ExtentMap';
 import LayerControl, { DEFAULT_FILTERS, applyLayerFilters, type LayerFilters } from '../components/LayerControl';
 
-const LAYERS_KEY = 'nsdi.coverage.layers';
+const LAYERS_KEY = 'kadh.coverage.layers';
 
 function initialLayers(): MapLayers {
   try {

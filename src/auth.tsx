@@ -54,7 +54,7 @@ export function RequireAuth({ children, role = 'viewer' }: { children: ReactNode
         lowContrast
         hideCloseButton
         title="You don't have access to this page."
-        subtitle={`It requires the ${ROLE_INFO[role].label} role or higher. Your role is ${ROLE_INFO[user.role].label}. Contact the NSDI administrator to request access.`}
+        subtitle={`It requires the ${ROLE_INFO[role].label} role or higher. Your role is ${ROLE_INFO[user.role].label}. Contact the datahub administrator to request access.`}
       />
     );
   }

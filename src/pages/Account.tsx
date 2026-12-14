@@ -9,7 +9,7 @@ import { useAuth } from '../auth';
 import { AuthError, PASSWORD_RULES, authRepository, passwordOk } from '../db/auth';
 import { API_SCOPES, ROLE_INFO, hasRole, keyStatus, type ApiKey, type ApiScope } from '../types/auth';
 import { formatDate } from '../lib/format';
-import { OGC_API, OGC_BASE } from '../lib/services';
+import { OGC_API, OGC_BASE, WORKSPACE } from '../lib/services';
 
 export default function Account() {
   const { user } = useAuth();
@@ -289,7 +289,7 @@ function ApiKeys() {
             <div>
               <p className="section-desc">Example: list WFS layers</p>
               <CodeSnippet type="multi" feedback="Copied" wrapText>
-                {`curl -H "X-API-Key: ${secret.value}" \\\n  "${OGC_BASE}/nsdi/wfs?service=WFS&version=2.0.0&request=GetCapabilities"`}
+                {`curl -H "X-API-Key: ${secret.value}" \\\n  "${OGC_BASE}/${WORKSPACE}/wfs?service=WFS&version=2.0.0&request=GetCapabilities"`}
               </CodeSnippet>
             </div>
             <div>

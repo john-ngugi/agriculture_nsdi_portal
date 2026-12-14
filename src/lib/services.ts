@@ -64,9 +64,9 @@ export const PROTOCOLS_FOR: Record<DataType, ServiceProtocol[]> = {
   vector: ['OGC:WFS', 'OGCAPI:Features'],
 };
 
-export const OGC_BASE = (import.meta.env.VITE_OGC_BASE_URL as string | undefined) ?? 'https://geoportal.example.ke/geoserver';
-export const OGC_API = (import.meta.env.VITE_OGC_API_URL as string | undefined) ?? 'https://geoportal.example.ke/ogcapi';
-export const WORKSPACE = 'nsdi';
+export const OGC_BASE = (import.meta.env.VITE_OGC_BASE_URL as string | undefined) ?? 'https://datahub.example.ke/geoserver';
+export const OGC_API = (import.meta.env.VITE_OGC_API_URL as string | undefined) ?? 'https://datahub.example.ke/ogcapi';
+export const WORKSPACE = 'datahub';
 /** True once real server URLs are configured; until then service health is simulated */
 export const OGC_CONFIGURED = !!import.meta.env.VITE_OGC_BASE_URL || !!import.meta.env.VITE_OGC_API_URL;
 

@@ -1,4 +1,4 @@
-# Kenya NSDI Geoportal (first draft)
+# Kenya Agriculture Datahub (first draft)
 
 Upload portal for national geospatial datasets with **ISO 19115:2003** metadata
 (exported as **ISO/TS 19139 XML**), built with Vite + React + TypeScript and the

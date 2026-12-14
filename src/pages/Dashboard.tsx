@@ -98,9 +98,9 @@ export default function Dashboard() {
       <div className="page-header">
         <div className="page-header__row">
           <div>
-            <h1>National geospatial data overview</h1>
+            <h1>Agricultural data overview</h1>
             <p>
-              Holdings registered in the NSDI catalogue with ISO 19115 metadata. Published rasters are served as WMS/WCS
+              Datasets registered in the Kenya Agriculture Datahub with ISO 19115 metadata. Published rasters are served as WMS/WCS
               and vectors as WFS/OGC API – Features. Figures come from a fictitious database for now.
             </p>
           </div>

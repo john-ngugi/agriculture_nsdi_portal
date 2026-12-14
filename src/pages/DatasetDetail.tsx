@@ -50,8 +50,8 @@ export default function DatasetDetail() {
   useEffect(() => {
     const load = () => datasetRepository.get(id!).then((r) => setRec(r ?? null));
     load();
-    window.addEventListener('nsdi:db-changed', load);
-    return () => window.removeEventListener('nsdi:db-changed', load);
+    window.addEventListener('kadh:db-changed', load);
+    return () => window.removeEventListener('kadh:db-changed', load);
   }, [id]);
 
   if (rec === undefined) return <Loading withOverlay={false} />;

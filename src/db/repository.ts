@@ -29,7 +29,7 @@ export interface DatasetRepository {
   loadSynthetic?(n: number): Promise<void>;
 }
 
-const KEY = 'nsdi.mockdb.datasets.v1';
+const KEY = 'kadh.mockdb.datasets.v1';
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 class LocalStorageRepository implements DatasetRepository {
@@ -50,7 +50,7 @@ class LocalStorageRepository implements DatasetRepository {
     } catch {
       /* ignore quota / private mode */
     }
-    window.dispatchEvent(new Event('nsdi:db-changed'));
+    window.dispatchEvent(new Event('kadh:db-changed'));
   }
 
   async list(q: DatasetQuery = {}) {

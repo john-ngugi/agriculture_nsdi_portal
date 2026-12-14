@@ -1,5 +1,5 @@
 /**
- * Health checks for the OGC services that distribute NSDI data.
+ * Health checks for the OGC services that distribute datahub data.
  *
  * - Real mode (VITE_OGC_BASE_URL / VITE_OGC_API_URL set): requests each service's
  *   capabilities document / collections list, times it and checks the response
