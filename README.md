@@ -95,6 +95,24 @@ a short prefix are stored. Clients send it as `X-API-Key` (or `?apikey=`).
 > The real backend must use Argon2id/bcrypt, HTTP-only session cookies (or OIDC, e.g. Keycloak),
 > and validate API keys at the gateway in front of GeoServer / pygeoapi.
 
+## Raw data requests
+
+Published datasets have a **Request raw data** button (sign-in required). The form is pre-filled from the
+user's profile and states that the request — including name, organisation and contact details — is shared
+with the data owner (the dataset's custodian). Requesters give a purpose, intended use, area (whole dataset or
+counties), preferred format, optional deadline, and accept the owner's use conditions.
+
+Pipeline: **Submitted → Owner review → Decision → Data delivered**
+
+| Who | Where | Can |
+|---|---|---|
+| Requester | Account → *Data requests* | Track progress and history, reply when more info is asked, withdraw |
+| Data owner (uploader or same organisation as the custodian) | *Data requests* in the side menu (badge = needing action) | Start review, ask for more info, approve (with conditions), decline (note required), mark delivered (30-day download link) |
+| Steward / admin | *Data requests* | Same as owner, for all datasets |
+
+Only one open request per user per dataset. Requests are kept in the mock store (`src/db/requests.ts`);
+in production, add email notifications at each step and real signed download links.
+
 ## Coverage map layer control (built for large catalogues)
 
 - **Display:** *Auto* draws individual footprints up to 150 datasets and switches to a **density grid**

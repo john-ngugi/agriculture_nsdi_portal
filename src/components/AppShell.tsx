@@ -1,33 +1,45 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Button, Header, HeaderGlobalAction, HeaderGlobalBar, HeaderMenuButton, HeaderName, HeaderPanel, SideNav,
   SideNavDivider, SideNavItems, SideNavLink, SkipToContent, Tag, Theme,
 } from '@carbon/react';
 import {
-  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Reset, UserAvatar, UserProfile,
+  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Reset, Task, UserAvatar, UserProfile,
 } from '@carbon/icons-react';
 import { datasetRepository } from '../db/repository';
+import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
 import DangerConfirmModal from './DangerConfirmModal';
 import { useThemeMode } from '../theme';
 import { useAuth } from '../auth';
 import { hasRole, ROLE_INFO, type Role } from '../types/auth';
 
-const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role }[] = [
+const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role; signedInOnly?: boolean }[] = [
   { to: '/', label: 'Dashboard', icon: Dashboard },
   { to: '/upload', label: 'Upload dataset', icon: CloudUpload, role: 'publisher' },
   { to: '/catalogue', label: 'Data catalogue', icon: DataBase },
   { to: '/coverage', label: 'Coverage map', icon: Map },
+  { to: '/requests', label: 'Data requests', icon: Task, role: 'publisher', signedInOnly: true },
 ];
 
 export default function AppShell() {
   const [expanded, setExpanded] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState(0);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { mode, toggle } = useThemeMode();
   const { user, logout } = useAuth();
+
+  // Requests needing the data owner's attention (shown next to "Data requests")
+  useEffect(() => {
+    if (!hasRole(user, 'publisher')) return setPendingRequests(0);
+    const load = () => requestRepository.openCount(user!).then(setPendingRequests);
+    load();
+    window.addEventListener(REQUESTS_CHANGED, load);
+    return () => window.removeEventListener(REQUESTS_CHANGED, load);
+  }, [user]);
 
   const go = (e: React.MouseEvent | null, to: string) => {
     e?.preventDefault();
@@ -130,9 +142,10 @@ export default function AppShell() {
 
         <SideNav aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
           <SideNavItems>
-            {NAV.filter((n) => !n.role || !user || hasRole(user, n.role)).map(({ to, label, icon }) => (
+            {NAV.filter((n) => (n.signedInOnly ? hasRole(user, n.role ?? 'viewer') : !n.role || !user || hasRole(user, n.role))).map(({ to, label, icon }) => (
               <SideNavLink key={to} href={to} renderIcon={icon} isActive={isActive(to)} onClick={(e: React.MouseEvent) => go(e, to)}>
                 {label}
+                {to === '/requests' && pendingRequests > 0 && <span className="nav-count" aria-label={`${pendingRequests} need action`}>{pendingRequests}</span>}
               </SideNavLink>
             ))}
             <SideNavDivider />

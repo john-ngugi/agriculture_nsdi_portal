@@ -901,3 +901,111 @@ body {
     padding-right: $spacing-05;
   }
 }
+
+// ---------- Data requests ----------
+.req-pipeline {
+  display: grid;
+  gap: $spacing-05;
+
+  &__steps {
+    overflow-x: auto;
+  }
+
+  &__history {
+    display: grid;
+    gap: 1px;
+    background: $border-subtle-01;
+    border: 1px solid $border-subtle-01;
+
+    li {
+      background: $layer-01;
+      padding: $spacing-04;
+    }
+  }
+
+  &__event {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-03;
+    align-items: center;
+    @include type-style('body-compact-01');
+  }
+
+  &__when {
+    @include type-style('label-01');
+    color: $text-helper;
+    margin-left: auto;
+  }
+
+  &__note {
+    @include type-style('body-01');
+    margin-top: $spacing-03;
+    padding-left: $spacing-04;
+    border-left: 2px solid $border-strong-01;
+    color: $text-secondary;
+  }
+}
+
+.req-form {
+  display: grid;
+  gap: $spacing-06;
+
+  &__section-title {
+    @include type-style('heading-02');
+    margin-bottom: $spacing-02;
+  }
+
+  &__section-desc {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    margin-bottom: $spacing-04;
+  }
+
+  &__terms {
+    background: $layer-02;
+    padding: $spacing-04;
+    @include type-style('body-compact-01');
+    display: grid;
+    gap: $spacing-03;
+  }
+
+  &__done {
+    display: grid;
+    gap: $spacing-05;
+  }
+
+  &__ref {
+    @include type-style('heading-04');
+    font-family: 'IBM Plex Mono', monospace;
+  }
+}
+
+.req-detail {
+  display: grid;
+  gap: $spacing-05;
+  padding: $spacing-04 0;
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: $spacing-05;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+  }
+}
+
+.nav-count {
+  margin-left: $spacing-03;
+  min-width: 1.25rem;
+  padding: 0 $spacing-02;
+  border-radius: 0.625rem;
+  background: $support-error;
+  color: $text-on-color;
+  @include type-style('label-01');
+  text-align: center;
+  display: inline-block;
+}

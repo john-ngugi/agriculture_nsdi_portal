@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import MyRequests from '../components/MyRequests';
 import {
   Button, Checkbox, CodeSnippet, DataTable, InlineNotification, Modal, PasswordInput, Select, SelectItem, Tab, TabList,
   TabPanel, TabPanels, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
@@ -11,8 +13,12 @@ import { API_SCOPES, ROLE_INFO, hasRole, keyStatus, type ApiKey, type ApiScope }
 import { formatDate } from '../lib/format';
 import { OGC_API, OGC_BASE, WORKSPACE } from '../lib/services';
 
+const TABS = ['profile', 'security', 'api-keys', 'requests'];
+
 export default function Account() {
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tabIndex = Math.max(0, TABS.indexOf(params.get('tab') ?? 'profile'));
   if (!user) return null;
   return (
     <>
@@ -22,16 +28,18 @@ export default function Account() {
         </h1>
         <p>{user.email} · member since {formatDate(user.createdAt)}</p>
       </div>
-      <Tabs>
+      <Tabs selectedIndex={tabIndex} onChange={({ selectedIndex }) => setParams({ tab: TABS[selectedIndex] }, { replace: true })}>
         <TabList aria-label="Account sections">
           <Tab>Profile</Tab>
           <Tab>Security</Tab>
           <Tab>API keys</Tab>
+          <Tab>Data requests</Tab>
         </TabList>
         <TabPanels>
           <TabPanel><Profile /></TabPanel>
           <TabPanel><Security /></TabPanel>
           <TabPanel><ApiKeys /></TabPanel>
+          <TabPanel><MyRequests /></TabPanel>
         </TabPanels>
       </Tabs>
     </>
