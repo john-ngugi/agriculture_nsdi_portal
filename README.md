@@ -46,6 +46,21 @@ through OGC APIs and users choose the output format:
 | Raster | WMS 1.3.0, WCS 2.0.1 | PNG/JPEG (WMS), Cloud Optimized GeoTIFF, NetCDF (WCS) |
 | Vector | WFS 2.0.0, OGC API – Features | GeoJSON, GML, SHAPE-ZIP, GeoPackage, CSV, KML |
 
+**Raster processing (OGC API – Processes):** published rasters also offer server-side analysis,
+planned on pygeoapi with Python plug-ins (rasterio / rasterstats). Each process is listed on the dataset's
+*Access & APIs* tab with its inputs, outputs and a ready-to-run request:
+
+| Process id | What it does | Agricultural use |
+|---|---|---|
+| `raster-zonal-statistics` | Statistics of raster values per polygon (county, ward, farm, custom GeoJSON) | Mean NDVI per parcel, rainfall per county |
+| `raster-clip` | Clip to a polygon or bbox, optional reprojection → COG | Imagery for one county or irrigation scheme |
+| `raster-band-index` | NDVI / NDWI / SAVI / EVI or custom band maths (needs ≥ 2 bands) | Crop vigour, water stress |
+| `raster-reclassify` | Value ranges → classes, with area (ha) per class / zone | Hectares per land-cover or stress class |
+
+Execute with `POST {OGC_API}/processes/{id}/execution` (add `Prefer: respond-async` for jobs, then poll
+`/jobs/{jobId}`). Calls need an API key with the `processes:execute` scope. Definitions live in
+`src/lib/processes.ts`.
+
 Endpoints are derived in `src/lib/services.ts` and written to the ISO 19139 record as
 `CI_OnlineResource` entries (protocol `OGC:WMS`, `OGC:WCS`, `OGC:WFS`, `OGCAPI:Features`).
 Point them at your servers with a `.env` file:

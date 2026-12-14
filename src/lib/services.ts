@@ -3,6 +3,8 @@
  * It is published through OGC services and users choose the output format:
  *   raster → WMS (portrayal) + WCS (data download)
  *   vector → WFS + OGC API – Features
+ * Rasters can also be analysed server-side through OGC API – Processes
+ * (see lib/processes.ts).
  *
  * Endpoints are derived from config so the mock DB needs no service records.
  * Point VITE_OGC_BASE_URL / VITE_OGC_API_URL at the real GeoServer / pygeoapi.
@@ -26,7 +28,7 @@ export const dataTypeOf = (d: DatasetRecord): DataType =>
 
 export const DATA_TYPE_LABEL: Record<DataType, string> = { raster: 'Raster', vector: 'Vector' };
 
-export type ServiceProtocol = 'OGC:WMS' | 'OGC:WCS' | 'OGC:WFS' | 'OGCAPI:Features';
+export type ServiceProtocol = 'OGC:WMS' | 'OGC:WCS' | 'OGC:WFS' | 'OGCAPI:Features' | 'OGCAPI:Processes';
 
 export interface ServiceInfo {
   protocol: ServiceProtocol;
@@ -57,11 +59,22 @@ export const SERVICES: Record<ServiceProtocol, ServiceInfo> = {
     description: 'RESTful JSON access to features, paging and CRS negotiation.',
     outputFormats: ['application/geo+json', 'text/html', 'application/vnd.ogc.fg+json (JSON-FG)'],
   },
+  'OGCAPI:Processes': {
+    protocol: 'OGCAPI:Processes', short: 'Processes', name: 'OGC API – Processes Part 1',
+    description: 'Server-side raster analysis: zonal statistics, clipping, band indices, reclassification.',
+    outputFormats: ['image/tiff (Cloud Optimized GeoTIFF)', 'application/json', 'application/geo+json', 'text/csv'],
+  },
 };
 
 export const PROTOCOLS_FOR: Record<DataType, ServiceProtocol[]> = {
   raster: ['OGC:WMS', 'OGC:WCS'],
   vector: ['OGC:WFS', 'OGCAPI:Features'],
+};
+
+/** Analysis APIs offered on top of distribution (rasters only for now) */
+export const PROCESSING_FOR: Record<DataType, ServiceProtocol[]> = {
+  raster: ['OGCAPI:Processes'],
+  vector: [],
 };
 
 export const OGC_BASE = (import.meta.env.VITE_OGC_BASE_URL as string | undefined) ?? 'https://datahub.example.ke/geoserver';
@@ -81,6 +94,8 @@ export function serviceRootUrl(p: ServiceProtocol): string {
       return `${OGC_BASE}/${WORKSPACE}/wfs?service=WFS&version=2.0.0&request=GetCapabilities`;
     case 'OGCAPI:Features':
       return `${OGC_API}/collections?f=json`;
+    case 'OGCAPI:Processes':
+      return `${OGC_API}/processes?f=json`;
   }
 }
 
@@ -130,8 +145,18 @@ export function endpointsFor(d: DatasetRecord): Endpoint[] {
           url: `${OGC_API}/collections/${layer}`,
           example: `${OGC_API}/collections/${layer}/items?f=json&limit=100&bbox=${[b.westBoundLongitude, b.southBoundLatitude, b.eastBoundLongitude, b.northBoundLatitude].map((n) => n.toFixed(4)).join(',')}`,
         };
+      case 'OGCAPI:Processes':
+        return { ...info, resource: layer, url: `${OGC_API}/processes`, example: `${OGC_API}/processes?f=json` };
     }
   });
+}
+
+/** Processing APIs for a dataset (OGC API – Processes for rasters) */
+export function processingEndpointsFor(d: DatasetRecord): Endpoint[] {
+  const layer = layerNameFor(d);
+  return PROCESSING_FOR[dataTypeOf(d)].map((p) => ({
+    ...SERVICES[p], resource: layer, url: `${OGC_API}/processes`, example: `${OGC_API}/processes?f=json`,
+  }));
 }
 
 /** Services are only live for published records; others are provisioned on approval. */

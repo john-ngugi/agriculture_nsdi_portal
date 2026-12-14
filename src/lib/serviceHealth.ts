@@ -29,6 +29,7 @@ export interface ServiceHealth {
 export const SERVICE_ORDER: { protocol: ServiceProtocol; dataType: DataType }[] = [
   { protocol: 'OGC:WMS', dataType: 'raster' },
   { protocol: 'OGC:WCS', dataType: 'raster' },
+  { protocol: 'OGCAPI:Processes', dataType: 'raster' },
   { protocol: 'OGC:WFS', dataType: 'vector' },
   { protocol: 'OGCAPI:Features', dataType: 'vector' },
 ];
@@ -43,6 +44,7 @@ const EXPECT: Record<ServiceProtocol, RegExp> = {
   'OGC:WCS': /Capabilities/,
   'OGC:WFS': /WFS_Capabilities/,
   'OGCAPI:Features': /"collections"\s*:/,
+  'OGCAPI:Processes': /"processes"\s*:/,
 };
 
 async function probe(protocol: ServiceProtocol, dataType: DataType): Promise<ServiceHealth> {
@@ -85,6 +87,7 @@ function simulate(protocol: ServiceProtocol, dataType: DataType): ServiceHealth 
     'OGC:WCS': { latency: 1850, uptime: 99.42 }, // shows what a slow service looks like
     'OGC:WFS': { latency: 240, uptime: 99.9 },
     'OGCAPI:Features': { latency: 130, uptime: 99.98 },
+    'OGCAPI:Processes': { latency: 310, uptime: 99.87 },
   };
   const b = base[protocol];
   const latencyMs = Math.round(b.latency * (0.85 + Math.random() * 0.3));

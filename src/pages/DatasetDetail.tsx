@@ -15,6 +15,7 @@ import { formatBytes, formatDate, formatNumber } from '../lib/format';
 import ExtentMap from '../components/ExtentMap';
 import { DataTypeTag, FormatTag, ServiceTags, StatusTag } from '../components/StatusTag';
 import ServiceEndpoints from '../components/ServiceEndpoints';
+import ProcessingPanel from '../components/ProcessingPanel';
 import { useAuth } from '../auth';
 import { hasRole } from '../types/auth';
 import { dataTypeOf, endpointsFor } from '../lib/services';
@@ -214,6 +215,12 @@ export default function DatasetDetail() {
               <div className="panel__title">OGC services</div>
               <ServiceEndpoints record={rec} />
             </section>
+            {dataTypeOf(rec) === 'raster' && (
+              <section className="panel" style={{ marginTop: 16 }}>
+                <div className="panel__title">Processing — OGC API – Processes</div>
+                <ProcessingPanel record={rec} />
+              </section>
+            )}
           </TabPanel>
 
           <TabPanel>

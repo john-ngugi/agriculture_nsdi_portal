@@ -878,3 +878,26 @@ body {
     align-items: center;
   }
 }
+
+// ---------- Processing (OGC API – Processes) ----------
+.processing {
+  display: grid;
+  gap: $spacing-04;
+
+  &__title {
+    display: inline-flex;
+    gap: $spacing-03;
+    align-items: center;
+  }
+
+  &__body {
+    display: grid;
+    gap: $spacing-04;
+    @include type-style('body-01');
+    max-width: none;
+  }
+
+  .cds--accordion__content {
+    padding-right: $spacing-05;
+  }
+}

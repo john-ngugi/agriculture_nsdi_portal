@@ -1,6 +1,6 @@
 import { Tag } from '@carbon/react';
 import type { DataFormat, DatasetRecord, PublicationStatus } from '../types/iso19115';
-import { DATA_TYPE_LABEL, PROTOCOLS_FOR, SERVICES, dataTypeOf, servicesLive, type DataType } from '../lib/services';
+import { DATA_TYPE_LABEL, PROCESSING_FOR, PROTOCOLS_FOR, SERVICES, dataTypeOf, servicesLive, type DataType } from '../lib/services';
 
 const STATUS: Record<PublicationStatus, { label: string; type: 'green' | 'blue' | 'gray' | 'red' }> = {
   published: { label: 'Published', type: 'green' },
@@ -48,7 +48,7 @@ export function ServiceTags({ record }: { record: DatasetRecord }) {
   const live = servicesLive(record);
   return (
     <span className="tag-row">
-      {PROTOCOLS_FOR[dataTypeOf(record)].map((p) => (
+      {[...PROTOCOLS_FOR[dataTypeOf(record)], ...PROCESSING_FOR[dataTypeOf(record)]].map((p) => (
         <Tag key={p} type={live ? 'blue' : 'outline'} size="sm" title={live ? 'Live' : 'Provisioned on publish'}>
           {SERVICES[p].short}
         </Tag>
