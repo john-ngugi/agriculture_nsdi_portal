@@ -1,4 +1,4 @@
-# Kenya Agriculture Datahub (first draft)
+# Agric CoP (first draft)
 
 Upload portal for national geospatial datasets with **ISO 19115:2003** metadata
 (exported as **ISO/TS 19139 XML**), built with Vite + React + TypeScript and the
@@ -94,6 +94,30 @@ a short prefix are stored. Clients send it as `X-API-Key` (or `?apikey=`).
 > The mock auth hashes passwords in the browser with salted SHA-256 so the flows are realistic.
 > The real backend must use Argon2id/bcrypt, HTTP-only session cookies (or OIDC, e.g. Keycloak),
 > and validate API keys at the gateway in front of GeoServer / pygeoapi.
+
+## Messages and notifications
+
+Platform events and announcements go through one pipeline:
+**event or announcement → audience rule → user preferences → bell and inbox**.
+
+| Trigger | Who is told |
+|---|---|
+| Dataset submitted for review | Stewards and admins |
+| Dataset published | Its owner, and everyone else as "New dataset" |
+| Dataset not approved | Its owner |
+| Published dataset deleted | Everyone |
+| Data request created, answered or withdrawn | The data owner, stewards and admins |
+| Data request reviewed, questioned, decided or delivered | The requester |
+| Announcement (news, feature, change, maintenance) | The audience its author picks |
+
+The person who made the change is not notified. Only admins write announcements, under
+Notifications → *Announcements*: draft, send now or schedule, and withdraw.
+Once viewed, any message leaves the bell panel and the unread counts, and stays on the Notifications page
+for 30 days. Unread messages stay until they are viewed. Users can mute each category
+under *Preferences*; announcements marked important are always delivered.
+
+Events are raised in the stores (`db/repository.ts`, `db/requests.ts`), rules live in `db/notifications.ts`.
+This is in-app only and filtered in the browser: the backend must send email and enforce audiences.
 
 ## Raw data requests
 

@@ -84,7 +84,7 @@ function validate(step: number, f: FormState, files: File[]): Record<string, str
     if (f.tBegin && f.tEnd && f.tBegin > f.tEnd) e.tEnd = 'End must be on or after begin.';
   }
   if (step === 3) {
-    if (f.lineage.trim().length < 10) e.lineage = 'A lineage statement is mandatory for datahub datasets.';
+    if (f.lineage.trim().length < 10) e.lineage = 'A lineage statement is mandatory for Agric CoP datasets.';
     if (!f.useLimitation.trim()) e.useLimitation = 'Use limitation is required.';
   }
   if (step === 4) {
@@ -309,7 +309,7 @@ export default function Upload() {
       }
     }
     setBusy(true);
-    const rec = await datasetRepository.create(buildRecord(form, extracted!, publication, user?.id, csvAttributes()), files[0]);
+    const rec = await datasetRepository.create(buildRecord(form, extracted!, publication, user?.id, csvAttributes()), files[0], user ?? undefined);
     setBusy(false);
     setSaved(rec);
   }
@@ -578,7 +578,7 @@ export default function Upload() {
               <div>
                 <h2 className="section-title">Review</h2>
                 <p className="section-desc">
-                  Check the generated ISO 19139 record. Submitting for review sends it to a datahub data steward; saving as a
+                  Check the generated ISO 19139 record. Submitting for review sends it to an Agric CoP data steward; saving as a
                   draft keeps it private.
                 </p>
               </div>

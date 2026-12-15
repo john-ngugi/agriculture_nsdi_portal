@@ -58,7 +58,8 @@ export default function RequestList({ title, description, requests, counterpart,
             </TableHead>
             <TableBody>
               {tableRows.map((row) => {
-                const r = byId.get(row.id)!;
+                const r = byId.get(row.id);
+                if (!r) return null; // DataTable can hold a removed row for one render
                 return [
                   <TableExpandRow {...getRowProps({ row })} key={row.id}>
                     <TableCell className="mono">{r.reference}</TableCell>

@@ -7,6 +7,7 @@ import type { DatasetRecord, PublicationStatus } from '../types/iso19115';
 import { SEED_DATASETS } from './seed';
 import { syntheticDatasets } from './synthetic';
 import { dataTypeOf, type DataType } from '../lib/services';
+import { notifyDatasetRemoved, notifyDatasetStatus, type Actor } from './notifications';
 
 export interface DatasetQuery {
   text?: string;
@@ -21,9 +22,10 @@ export interface DatasetQuery {
 export interface DatasetRepository {
   list(query?: DatasetQuery): Promise<DatasetRecord[]>;
   get(id: string): Promise<DatasetRecord | undefined>;
-  create(record: DatasetRecord, file?: File): Promise<DatasetRecord>;
-  updateStatus(id: string, status: PublicationStatus): Promise<void>;
-  remove(id: string): Promise<void>;
+  // `actor` is who made the change: they are named in, and left out of, the notifications it triggers
+  create(record: DatasetRecord, file?: File, actor?: Actor): Promise<DatasetRecord>;
+  updateStatus(id: string, status: PublicationStatus, actor?: Actor): Promise<void>;
+  remove(id: string, actor?: Actor): Promise<void>;
   reset(): Promise<void>;
   /** Development only: add N synthetic records to test the UI at scale */
   loadSynthetic?(n: number): Promise<void>;
@@ -77,13 +79,14 @@ class LocalStorageRepository implements DatasetRepository {
   }
 
   // The mock DB stores metadata only; the binary file is discarded.
-  async create(record: DatasetRecord, _file?: File) {
+  async create(record: DatasetRecord, _file?: File, actor?: Actor) {
     await delay(400);
     this.write([record, ...this.read()]);
+    notifyDatasetStatus(record, record.publication, actor);
     return record;
   }
 
-  async updateStatus(id: string, status: PublicationStatus) {
+  async updateStatus(id: string, status: PublicationStatus, actor?: Actor) {
     const rows = this.read().map((d) =>
       d.id === id
         ? {
@@ -101,10 +104,15 @@ class LocalStorageRepository implements DatasetRepository {
         : d,
     );
     this.write(rows);
+    const changed = rows.find((d) => d.id === id);
+    if (changed) notifyDatasetStatus(changed, status, actor);
   }
 
-  async remove(id: string) {
-    this.write(this.read().filter((d) => d.id !== id));
+  async remove(id: string, actor?: Actor) {
+    const rows = this.read();
+    const gone = rows.find((d) => d.id === id);
+    this.write(rows.filter((d) => d.id !== id));
+    if (gone) notifyDatasetRemoved(gone, actor);
   }
 
   async reset() {

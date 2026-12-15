@@ -172,7 +172,7 @@ class LocalAuthRepository {
   /** Returns the plain key exactly once; only its hash is stored. */
   async createKey(userId: string, name: string, scopes: ApiScope[], expiresInDays?: number): Promise<{ key: ApiKey; secret: string }> {
     await delay(300);
-    const secret = `kadh_${randomToken(24)}`;
+    const secret = `acop_${randomToken(24)}`;
     const key: ApiKey = {
       id: crypto.randomUUID(), userId, name: name.trim(), prefix: secret.slice(0, 12), hash: await sha256(secret), scopes,
       createdAt: new Date().toISOString(),

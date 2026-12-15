@@ -69,7 +69,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
       <div className="login__form-col">
         <div className="login__brand">
           <span>
-            Kenya Agriculture <strong>Datahub</strong>
+            Agric <strong>CoP</strong>
           </span>
           <Button
             kind="ghost"
@@ -145,7 +145,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
 
       <aside className="login__aside" aria-hidden="true">
         <div className="login__aside-inner">
-          <p className="login__eyebrow">Kenya Agriculture Datahub</p>
+          <p className="login__eyebrow">Agric CoP</p>
           <p className="login__headline">Find, share and serve Kenya's agricultural data.</p>
           <ul className="login__points">
             <li>ISO 19115 metadata for every dataset</li>

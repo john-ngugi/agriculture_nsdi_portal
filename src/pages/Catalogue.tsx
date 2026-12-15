@@ -76,7 +76,7 @@ export default function Catalogue() {
           <div>
             <h1>Data catalogue</h1>
             <p>
-              Search datasets registered in the datahub. Published rasters are available through WMS and WCS; vectors through
+              Search datasets registered in Agric CoP. Published rasters are available through WMS and WCS; vectors through
               WFS and OGC API – Features, in the output format of your choice.
             </p>
           </div>
@@ -146,7 +146,8 @@ export default function Catalogue() {
                 </TableHead>
                 <TableBody>
                   {rows.slice((current - 1) * pageSize, current * pageSize).map((row) => {
-                    const d = byId.get(row.id)!;
+                    const d = byId.get(row.id);
+                    if (!d) return null; // DataTable can hold a removed row for one render
                     return (
                       <TableRow {...getRowProps({ row })} key={row.id} className="clickable-row" onClick={() => navigate(`/datasets/${row.id}`)}>
                         {row.cells.map((cell) => {

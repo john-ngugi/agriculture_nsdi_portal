@@ -103,16 +103,16 @@ export default function DatasetDetail() {
           <ButtonSet>
             {rec.publication === 'pendingReview' && canReview && (
               <>
-                <Button kind="secondary" renderIcon={Close} onClick={() => datasetRepository.updateStatus(rec.id, 'rejected')}>
+                <Button kind="secondary" renderIcon={Close} onClick={() => datasetRepository.updateStatus(rec.id, 'rejected', user!)}>
                   Reject
                 </Button>
-                <Button kind="primary" renderIcon={Checkmark} onClick={() => datasetRepository.updateStatus(rec.id, 'published')}>
+                <Button kind="primary" renderIcon={Checkmark} onClick={() => datasetRepository.updateStatus(rec.id, 'published', user!)}>
                   Approve &amp; publish
                 </Button>
               </>
             )}
             {(rec.publication === 'draft' || rec.publication === 'rejected') && canSubmit && (
-              <Button kind="primary" onClick={() => datasetRepository.updateStatus(rec.id, 'pendingReview')}>
+              <Button kind="primary" onClick={() => datasetRepository.updateStatus(rec.id, 'pendingReview', user!)}>
                 Submit for review
               </Button>
             )}
@@ -236,7 +236,7 @@ export default function DatasetDetail() {
               countdown={5}
               onCancel={() => setDeleteOpen(false)}
               onConfirm={async () => {
-                await datasetRepository.remove(rec.id);
+                await datasetRepository.remove(rec.id, user!);
                 setDeleteOpen(false);
                 navigate('/catalogue', { state: { deleted: m.title } });
               }}

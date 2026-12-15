@@ -218,7 +218,8 @@ function ApiKeys() {
               </TableHead>
               <TableBody>
                 {rows.map((row) => {
-                  const k = byId.get(row.id)!;
+                  const k = byId.get(row.id);
+                  if (!k) return null; // DataTable can hold a removed row for one render
                   const st = keyStatus(k);
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>

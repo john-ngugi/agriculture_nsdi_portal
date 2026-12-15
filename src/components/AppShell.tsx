@@ -5,10 +5,13 @@ import {
   SideNavDivider, SideNavItems, SideNavLink, SkipToContent, Tag, Theme,
 } from '@carbon/react';
 import {
-  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Reset, Task, UserAvatar, UserProfile,
+  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Notification, Reset, Task, UserAvatar, UserProfile,
 } from '@carbon/icons-react';
 import { datasetRepository } from '../db/repository';
 import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
+import { notificationRepository } from '../db/notifications';
+import { useNotifications } from '../db/useNotifications';
+import NotificationItem from './NotificationItem';
 import DangerConfirmModal from './DangerConfirmModal';
 import { useThemeMode } from '../theme';
 import { useAuth } from '../auth';
@@ -20,17 +23,20 @@ const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role; sig
   { to: '/catalogue', label: 'Data catalogue', icon: DataBase },
   { to: '/coverage', label: 'Coverage map', icon: Map },
   { to: '/requests', label: 'Data requests', icon: Task, role: 'publisher', signedInOnly: true },
+  { to: '/notifications', label: 'Notifications', icon: Notification, signedInOnly: true },
 ];
 
 export default function AppShell() {
   const [expanded, setExpanded] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [pendingRequests, setPendingRequests] = useState(0);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { mode, toggle } = useThemeMode();
   const { user, logout } = useAuth();
+  const { items: notifications, unread } = useNotifications();
 
   // Requests needing the data owner's attention (shown next to "Data requests")
   useEffect(() => {
@@ -45,6 +51,7 @@ export default function AppShell() {
     e?.preventDefault();
     setExpanded(false);
     setUserOpen(false);
+    setBellOpen(false);
     navigate(to);
   };
   const isActive = (to: string) =>
@@ -52,7 +59,7 @@ export default function AppShell() {
 
   return (
     <Theme theme="g100">
-      <Header aria-label="Kenya Agriculture Datahub">
+      <Header aria-label="Agric CoP">
         <SkipToContent />
         <HeaderMenuButton
           aria-label={expanded ? 'Close menu' : 'Open menu'}
@@ -60,8 +67,8 @@ export default function AppShell() {
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
         />
-        <HeaderName href="/" prefix="Kenya Agriculture" onClick={(e: React.MouseEvent) => go(e, '/')}>
-          Datahub
+        <HeaderName href="/" prefix="Agric" onClick={(e: React.MouseEvent) => go(e, '/')}>
+          CoP
         </HeaderName>
         <HeaderGlobalBar>
           {hasRole(user, 'admin') && (
@@ -93,12 +100,31 @@ export default function AppShell() {
           >
             {mode === 'dark' ? <Light size={20} /> : <Asleep size={20} />}
           </HeaderGlobalAction>
+          {user && (
+            <HeaderGlobalAction
+              aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+              tooltipAlignment="end"
+              isActive={bellOpen}
+              onClick={() => {
+                setUserOpen(false);
+                setBellOpen((v) => !v);
+              }}
+            >
+              <span className="bell">
+                <Notification size={20} />
+                {unread > 0 && <span className="bell__count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
+              </span>
+            </HeaderGlobalAction>
+          )}
           {user ? (
             <HeaderGlobalAction
               aria-label={`Account: ${user.name}`}
               tooltipAlignment="end"
               isActive={userOpen}
-              onClick={() => setUserOpen((v) => !v)}
+              onClick={() => {
+                setBellOpen(false);
+                setUserOpen((v) => !v);
+              }}
             >
               <UserAvatar size={20} />
             </HeaderGlobalAction>
@@ -112,6 +138,23 @@ export default function AppShell() {
             </HeaderGlobalAction>
           )}
         </HeaderGlobalBar>
+
+        {user && (
+          <HeaderPanel expanded={bellOpen} aria-label="New notifications" className="bell-panel">
+            <div className="bell-panel__head">
+              <strong>Notifications</strong>
+              <Button kind="ghost" size="sm" disabled={!unread}
+                onClick={() => notificationRepository.setRead(user.id, notifications.filter((n) => !n.read).map((n) => n.id), true)}>
+                Mark all as read
+              </Button>
+            </div>
+            <ul className="notif-list">
+              {notifications.filter((n) => !n.read).slice(0, 6).map((n) => <NotificationItem key={n.id} item={n} compact onOpen={() => setBellOpen(false)} />)}
+            </ul>
+            {!unread && <p className="notif-empty">You're up to date.</p>}
+            <Button kind="ghost" size="md" onClick={() => go(null, '/notifications')}>View all and preferences</Button>
+          </HeaderPanel>
+        )}
 
         {user && (
           <HeaderPanel expanded={userOpen} aria-label="Account menu">
@@ -145,6 +188,7 @@ export default function AppShell() {
             {NAV.filter((n) => (n.signedInOnly ? hasRole(user, n.role ?? 'viewer') : !n.role || !user || hasRole(user, n.role))).map(({ to, label, icon }) => (
               <SideNavLink key={to} href={to} renderIcon={icon} isActive={isActive(to)} onClick={(e: React.MouseEvent) => go(e, to)}>
                 {label}
+                {to === '/notifications' && unread > 0 && <span className="nav-count" aria-label={`${unread} unread`}>{unread}</span>}
                 {to === '/requests' && pendingRequests > 0 && <span className="nav-count" aria-label={`${pendingRequests} need action`}>{pendingRequests}</span>}
               </SideNavLink>
             ))}

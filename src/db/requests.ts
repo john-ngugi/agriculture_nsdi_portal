@@ -8,6 +8,7 @@ import { OPEN_STATUSES } from '../types/requests';
 import type { User } from '../types/auth';
 import { hasRole } from '../types/auth';
 import { datasetRepository } from './repository';
+import { notifyRequest } from './notifications';
 import { OGC_BASE } from '../lib/services';
 
 const KEY = 'kadh.mockdb.requests.v1';
@@ -117,6 +118,7 @@ export const requestRepository = {
       history: [{ at: now, status: 'submitted', by: input.requester.name, note: `Shared with ${input.custodian.organisation} (${input.custodian.email}).` }],
     };
     write([req, ...rows]);
+    notifyRequest(req, { id: req.requester.userId, name: req.requester.name });
     return req;
   },
 
@@ -165,6 +167,7 @@ export const requestRepository = {
       };
     }
     write(rows);
+    notifyRequest(req, actor, note?.trim());
     return req;
   },
 

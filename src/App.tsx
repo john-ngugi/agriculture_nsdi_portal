@@ -8,6 +8,7 @@ import CoverageMap from './pages/CoverageMap';
 import Login from './pages/Login';
 import Account from './pages/Account';
 import DataRequests from './pages/DataRequests';
+import Notifications from './pages/Notifications';
 import { ThemeProvider } from './theme';
 import { AuthProvider, RequireAuth } from './auth';
 
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="/upload" element={<RequireAuth role="publisher"><Upload /></RequireAuth>} />
             <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
             <Route path="/requests" element={<RequireAuth role="publisher"><DataRequests /></RequireAuth>} />
+            <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

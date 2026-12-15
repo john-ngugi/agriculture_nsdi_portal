@@ -49,7 +49,7 @@ export default function DataRequests() {
       <div className="page-header">
         <h1>Data requests</h1>
         <p>
-          Requests for raw data from datasets {hasRole(user, 'steward') ? 'in the datahub' : `owned by ${user.organisation}`}.
+          Requests for raw data from datasets {hasRole(user, 'steward') ? 'in Agric CoP' : `owned by ${user.organisation}`}.
           Requesters are notified at each step; anything you write in a note is shared with them.
         </p>
       </div>
