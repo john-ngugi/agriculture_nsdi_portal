@@ -1,7 +1,7 @@
 import proj4 from 'proj4';
 import type { BoundingBox } from '../../types/iso19115';
 
-/** CRSs commonly used for Kenyan data. Extend as the NSDI register grows. */
+/** CRSs commonly used for Kenyan data. Extend as the datahub CRS register grows. */
 const DEFS: Record<string, string> = {
   'EPSG:4210': '+proj=longlat +ellps=clrk80 +towgs84=-160,-6,-302,0,0,0,0 +no_defs',
   'EPSG:21036': '+proj=utm +zone=36 +south +ellps=clrk80 +towgs84=-160,-6,-302,0,0,0,0 +units=m +no_defs',

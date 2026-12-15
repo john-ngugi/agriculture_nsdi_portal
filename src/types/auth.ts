@@ -1,4 +1,4 @@
-/** NSDI portal roles, lowest → highest privilege */
+/** Datahub roles, lowest → highest privilege */
 export const ROLES = ['viewer', 'publisher', 'steward', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -33,6 +33,7 @@ export interface UserRow extends User {
 export const API_SCOPES = [
   { id: 'catalogue:read', label: 'Catalogue (read)', description: 'Search records and download ISO 19139 metadata (CSW / REST).' },
   { id: 'services:read', label: 'OGC services (read)', description: 'WMS, WCS, WFS and OGC API – Features requests.' },
+  { id: 'processes:execute', label: 'Processing (execute)', description: 'Run raster processes (zonal statistics, clip, NDVI…) via OGC API – Processes.' },
   { id: 'datasets:write', label: 'Datasets (write)', description: 'Upload datasets and metadata programmatically.', minRole: 'publisher' as Role },
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number]['id'];

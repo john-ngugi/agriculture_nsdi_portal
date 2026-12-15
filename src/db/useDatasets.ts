@@ -16,8 +16,8 @@ export function useDatasets(query: DatasetQuery = {}) {
   useEffect(() => {
     load();
     const onChange = () => load();
-    window.addEventListener('nsdi:db-changed', onChange);
-    return () => window.removeEventListener('nsdi:db-changed', onChange);
+    window.addEventListener('kadh:db-changed', onChange);
+    return () => window.removeEventListener('kadh:db-changed', onChange);
   }, [load]);
 
   return { data, loading, reload: load };

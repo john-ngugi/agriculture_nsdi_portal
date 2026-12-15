@@ -5,7 +5,7 @@ export type ThemeMode = 'light' | 'dark';
 /** Carbon theme used for each mode */
 export const CARBON_THEME = { light: 'white', dark: 'g100' } as const;
 
-const KEY = 'nsdi.theme';
+const KEY = 'kadh.theme';
 
 function initialMode(): ThemeMode {
   try {

@@ -16,19 +16,19 @@ export interface SeedUser {
 
 export const SEED_USERS: SeedUser[] = [
   {
-    email: 'admin@nsdi.example.ke', password: 'Admin#2026', name: 'Demo Administrator',
+    email: 'admin@datahub.example.ke', password: 'Admin#2026', name: 'Demo Administrator',
     organisation: 'National Mapping Office (sample)', position: 'Portal administrator', role: 'admin',
   },
   {
-    email: 'steward@nsdi.example.ke', password: 'Steward#2026', name: 'Demo Data Steward',
+    email: 'steward@datahub.example.ke', password: 'Steward#2026', name: 'Demo Data Steward',
     organisation: 'National Mapping Office (sample)', position: 'Metadata steward', role: 'steward',
   },
   {
-    email: 'provider@nsdi.example.ke', password: 'Provider#2026', name: 'Demo Data Provider',
+    email: 'provider@datahub.example.ke', password: 'Provider#2026', name: 'Demo Data Provider',
     organisation: 'Environmental Monitoring Centre (sample)', position: 'GIS analyst', role: 'publisher',
   },
   {
-    email: 'viewer@nsdi.example.ke', password: 'Viewer#2026', name: 'Demo Data User',
+    email: 'viewer@datahub.example.ke', password: 'Viewer#2026', name: 'Demo Data User',
     organisation: 'University Research Group (sample)', position: 'Researcher', role: 'viewer',
   },
 ];

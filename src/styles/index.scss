@@ -878,3 +878,286 @@ body {
     align-items: center;
   }
 }
+
+// ---------- Processing (OGC API – Processes) ----------
+.processing {
+  display: grid;
+  gap: $spacing-04;
+
+  &__title {
+    display: inline-flex;
+    gap: $spacing-03;
+    align-items: center;
+  }
+
+  &__body {
+    display: grid;
+    gap: $spacing-04;
+    @include type-style('body-01');
+    max-width: none;
+  }
+
+  .cds--accordion__content {
+    padding-right: $spacing-05;
+  }
+}
+
+// ---------- Data requests ----------
+.req-pipeline {
+  display: grid;
+  gap: $spacing-05;
+
+  &__steps {
+    overflow-x: auto;
+  }
+
+  &__history {
+    display: grid;
+    gap: 1px;
+    background: $border-subtle-01;
+    border: 1px solid $border-subtle-01;
+
+    li {
+      background: $layer-01;
+      padding: $spacing-04;
+    }
+  }
+
+  &__event {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $spacing-03;
+    align-items: center;
+    @include type-style('body-compact-01');
+  }
+
+  &__when {
+    @include type-style('label-01');
+    color: $text-helper;
+    margin-left: auto;
+  }
+
+  &__note {
+    @include type-style('body-01');
+    margin-top: $spacing-03;
+    padding-left: $spacing-04;
+    border-left: 2px solid $border-strong-01;
+    color: $text-secondary;
+  }
+}
+
+.req-form {
+  display: grid;
+  gap: $spacing-06;
+
+  &__section-title {
+    @include type-style('heading-02');
+    margin-bottom: $spacing-02;
+  }
+
+  &__section-desc {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    margin-bottom: $spacing-04;
+  }
+
+  &__terms {
+    background: $layer-02;
+    padding: $spacing-04;
+    @include type-style('body-compact-01');
+    display: grid;
+    gap: $spacing-03;
+  }
+
+  &__done {
+    display: grid;
+    gap: $spacing-05;
+  }
+
+  &__ref {
+    @include type-style('heading-04');
+    font-family: 'IBM Plex Mono', monospace;
+  }
+}
+
+.req-detail {
+  display: grid;
+  gap: $spacing-05;
+  padding: $spacing-04 0;
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: $spacing-05;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+  }
+}
+
+.nav-count {
+  margin-left: $spacing-03;
+  min-width: 1.25rem;
+  padding: 0 $spacing-02;
+  border-radius: 0.625rem;
+  background: $support-error;
+  color: $text-on-color;
+  @include type-style('label-01');
+  text-align: center;
+  display: inline-block;
+}
+
+// ---------- Notifications ----------
+.bell {
+  position: relative;
+  display: inline-flex;
+
+  &__count {
+    position: absolute;
+    top: -8px;
+    left: 10px;
+    min-width: 16px;
+    padding: 0 $spacing-02;
+    border-radius: 8px;
+    background: $support-error;
+    color: #ffffff;
+    font-size: 0.625rem;
+    line-height: 16px;
+    text-align: center;
+  }
+}
+
+.bell-panel.cds--header-panel--expanded {
+  width: min(22rem, 100vw);
+  overflow-y: auto;
+}
+
+.bell-panel {
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: $spacing-03 $spacing-03 $spacing-03 $spacing-05;
+    @include type-style('heading-01');
+    color: $text-primary;
+  }
+
+  > .cds--btn {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.notif-list {
+  border-top: 1px solid $border-subtle-01;
+}
+
+.notif {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  border-bottom: 1px solid $border-subtle-01;
+
+  &__main {
+    flex: 1 1 18rem;
+    min-width: 0;
+    display: grid;
+    gap: $spacing-02;
+    padding: $spacing-04 $spacing-05;
+    background: none;
+    border: 0;
+    color: $text-primary;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: $layer-hover-01;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $focus;
+      outline-offset: -2px;
+    }
+  }
+
+  &__meta {
+    @include type-style('label-01');
+    color: $text-secondary;
+  }
+
+  &__title {
+    @include type-style('body-compact-01');
+  }
+
+  &--unread &__title {
+    font-weight: 600;
+
+    &::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: $spacing-03;
+      border-radius: 50%;
+      background: $interactive;
+    }
+  }
+
+  &__body {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+
+    &--clamp {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+  }
+
+  &__side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $spacing-03;
+    padding: $spacing-04 $spacing-05;
+  }
+}
+
+.notif-inbox {
+  background: $layer-01;
+}
+
+.notif-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+
+  .cds--dropdown__wrapper {
+    min-width: 14rem;
+  }
+
+  &__count {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+  }
+}
+
+.notif-empty {
+  padding: $spacing-06 $spacing-05;
+  @include type-style('body-01');
+  color: $text-secondary;
+}
+
+// Separates the light side menu from the white page
+.app-nav {
+  border-inline-end: 1px solid $border-subtle-01;
+}

@@ -9,9 +9,9 @@
 import type { ApiKey, ApiScope, Role, User, UserRow } from '../types/auth';
 import { SEED_USERS } from './users.seed';
 
-const USERS = 'nsdi.mockdb.users.v1';
-const KEYS = 'nsdi.mockdb.apikeys.v1';
-const SESSION = 'nsdi.session';
+const USERS = 'kadh.mockdb.users.v1';
+const KEYS = 'kadh.mockdb.apikeys.v1';
+const SESSION = 'kadh.session';
 const SESSION_HOURS = 8;
 
 const enc = new TextEncoder();
@@ -172,7 +172,7 @@ class LocalAuthRepository {
   /** Returns the plain key exactly once; only its hash is stored. */
   async createKey(userId: string, name: string, scopes: ApiScope[], expiresInDays?: number): Promise<{ key: ApiKey; secret: string }> {
     await delay(300);
-    const secret = `nsdi_${randomToken(24)}`;
+    const secret = `acop_${randomToken(24)}`;
     const key: ApiKey = {
       id: crypto.randomUUID(), userId, name: name.trim(), prefix: secret.slice(0, 12), hash: await sha256(secret), scopes,
       createdAt: new Date().toISOString(),

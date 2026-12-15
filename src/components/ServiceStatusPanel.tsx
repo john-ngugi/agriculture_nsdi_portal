@@ -90,7 +90,7 @@ export default function ServiceStatusPanel() {
         })}
       </ul>
 
-      <p className="svc-status__note">
+      <div className="svc-status__note">
         {OGC_CONFIGURED ? (
           <>Checked every minute.</>
         ) : (
@@ -98,7 +98,7 @@ export default function ServiceStatusPanel() {
             <Tag type="outline" size="sm">Simulated</Tag> No map server connected yet.
           </>
         )}
-      </p>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 /** Serialise a DatasetMetadata record as ISO 19139 XML (gmd namespace). */
 import type { DatasetRecord, ResponsibleParty } from '../types/iso19115';
-import { endpointsFor } from './services';
+import { endpointsFor, processingEndpointsFor } from './services';
 
 const esc = (s: string | number | undefined) =>
   String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -21,10 +21,14 @@ ${indent}  </gmd:CI_ResponsibleParty>
 ${indent}</gmd:${tag}>`;
 }
 
+/** CI_OnLineFunctionCode per service */
+const fn = (p: string) => (p === 'OGC:WMS' ? 'browsing' : p === 'OGCAPI:Processes' ? 'information' : 'download');
+
 export function toIso19139(rec: DatasetRecord): string {
   const m = rec.metadata;
   const b = m.geographicExtent;
   const endpoints = endpointsFor(rec);
+  const onlineResources = [...endpoints, ...processingEndpointsFor(rec)];
   // Distribution formats = what users can request from the services, not the upload format
   const formats = [...new Set(endpoints.flatMap((e) => e.outputFormats))];
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -84,13 +88,13 @@ ${formats
     .join('\n')}
     <gmd:transferOptions><gmd:MD_DigitalTransferOptions>
       <gmd:transferSize><gco:Real>${(m.transferSize / 1024 / 1024).toFixed(3)}</gco:Real></gmd:transferSize>
-${endpoints
+${onlineResources
     .map((e) => `      <gmd:onLine><gmd:CI_OnlineResource>
         <gmd:linkage><gmd:URL>${esc(e.url)}</gmd:URL></gmd:linkage>
         <gmd:protocol>${cs(e.protocol)}</gmd:protocol>
         <gmd:name>${cs(e.resource)}</gmd:name>
         <gmd:description>${cs(e.name)}</gmd:description>
-        <gmd:function><gmd:CI_OnLineFunctionCode codeList="http://standards.iso.org/iso/19139/resources/gmxCodelists.xml#CI_OnLineFunctionCode" codeListValue="${e.protocol === 'OGC:WMS' ? 'browsing' : 'download'}">${e.protocol === 'OGC:WMS' ? 'browsing' : 'download'}</gmd:CI_OnLineFunctionCode></gmd:function>
+        <gmd:function><gmd:CI_OnLineFunctionCode codeList="http://standards.iso.org/iso/19139/resources/gmxCodelists.xml#CI_OnLineFunctionCode" codeListValue="${fn(e.protocol)}">${fn(e.protocol)}</gmd:CI_OnLineFunctionCode></gmd:function>
       </gmd:CI_OnlineResource></gmd:onLine>`)
     .join('\n')}
 ${m.onlineResource ? `      <gmd:onLine><gmd:CI_OnlineResource><gmd:linkage><gmd:URL>${esc(m.onlineResource)}</gmd:URL></gmd:linkage></gmd:CI_OnlineResource></gmd:onLine>\n` : ''}    </gmd:MD_DigitalTransferOptions></gmd:transferOptions>

@@ -1,7 +1,7 @@
 /**
  * Reference geography for Kenya.
  * NOTE: the boundary is a generalised outline (≈1:110m) and the county list uses
- * approximate centroids. Replace with authoritative boundaries from the NSDI
+ * approximate centroids. Replace with authoritative boundaries from the datahub
  * reference layer once the database is connected.
  */
 

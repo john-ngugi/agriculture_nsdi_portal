@@ -1,4 +1,4 @@
-# Kenya NSDI Geoportal (first draft)
+# Agric CoP (first draft)
 
 Upload portal for national geospatial datasets with **ISO 19115:2003** metadata
 (exported as **ISO/TS 19139 XML**), built with Vite + React + TypeScript and the
@@ -46,6 +46,21 @@ through OGC APIs and users choose the output format:
 | Raster | WMS 1.3.0, WCS 2.0.1 | PNG/JPEG (WMS), Cloud Optimized GeoTIFF, NetCDF (WCS) |
 | Vector | WFS 2.0.0, OGC API – Features | GeoJSON, GML, SHAPE-ZIP, GeoPackage, CSV, KML |
 
+**Raster processing (OGC API – Processes):** published rasters also offer server-side analysis,
+planned on pygeoapi with Python plug-ins (rasterio / rasterstats). Each process is listed on the dataset's
+*Access & APIs* tab with its inputs, outputs and a ready-to-run request:
+
+| Process id | What it does | Agricultural use |
+|---|---|---|
+| `raster-zonal-statistics` | Statistics of raster values per polygon (county, ward, farm, custom GeoJSON) | Mean NDVI per parcel, rainfall per county |
+| `raster-clip` | Clip to a polygon or bbox, optional reprojection → COG | Imagery for one county or irrigation scheme |
+| `raster-band-index` | NDVI / NDWI / SAVI / EVI or custom band maths (needs ≥ 2 bands) | Crop vigour, water stress |
+| `raster-reclassify` | Value ranges → classes, with area (ha) per class / zone | Hectares per land-cover or stress class |
+
+Execute with `POST {OGC_API}/processes/{id}/execution` (add `Prefer: respond-async` for jobs, then poll
+`/jobs/{jobId}`). Calls need an API key with the `processes:execute` scope. Definitions live in
+`src/lib/processes.ts`.
+
 Endpoints are derived in `src/lib/services.ts` and written to the ISO 19139 record as
 `CI_OnlineResource` entries (protocol `OGC:WMS`, `OGC:WCS`, `OGC:WFS`, `OGCAPI:Features`).
 Point them at your servers with a `.env` file:
@@ -79,6 +94,48 @@ a short prefix are stored. Clients send it as `X-API-Key` (or `?apikey=`).
 > The mock auth hashes passwords in the browser with salted SHA-256 so the flows are realistic.
 > The real backend must use Argon2id/bcrypt, HTTP-only session cookies (or OIDC, e.g. Keycloak),
 > and validate API keys at the gateway in front of GeoServer / pygeoapi.
+
+## Messages and notifications
+
+Platform events and announcements go through one pipeline:
+**event or announcement → audience rule → user preferences → bell and inbox**.
+
+| Trigger | Who is told |
+|---|---|
+| Dataset submitted for review | Stewards and admins |
+| Dataset published | Its owner, and everyone else as "New dataset" |
+| Dataset not approved | Its owner |
+| Published dataset deleted | Everyone |
+| Data request created, answered or withdrawn | The data owner, stewards and admins |
+| Data request reviewed, questioned, decided or delivered | The requester |
+| Announcement (news, feature, change, maintenance) | The audience its author picks |
+
+The person who made the change is not notified. Only admins write announcements, under
+Notifications → *Announcements*: draft, send now or schedule, and withdraw.
+Once viewed, any message leaves the bell panel and the unread counts, and stays on the Notifications page
+for 30 days. Unread messages stay until they are viewed. Users can mute each category
+under *Preferences*; announcements marked important are always delivered.
+
+Events are raised in the stores (`db/repository.ts`, `db/requests.ts`), rules live in `db/notifications.ts`.
+This is in-app only and filtered in the browser: the backend must send email and enforce audiences.
+
+## Raw data requests
+
+Published datasets have a **Request raw data** button (sign-in required). The form is pre-filled from the
+user's profile and states that the request — including name, organisation and contact details — is shared
+with the data owner (the dataset's custodian). Requesters give a purpose, intended use, area (whole dataset or
+counties), preferred format, optional deadline, and accept the owner's use conditions.
+
+Pipeline: **Submitted → Owner review → Decision → Data delivered**
+
+| Who | Where | Can |
+|---|---|---|
+| Requester | Account → *Data requests* | Track progress and history, reply when more info is asked, withdraw |
+| Data owner (uploader or same organisation as the custodian) | *Data requests* in the side menu (badge = needing action) | Start review, ask for more info, approve (with conditions), decline (note required), mark delivered (30-day download link) |
+| Steward / admin | *Data requests* | Same as owner, for all datasets |
+
+Only one open request per user per dataset. Requests are kept in the mock store (`src/db/requests.ts`);
+in production, add email notifications at each step and real signed download links.
 
 ## Coverage map layer control (built for large catalogues)
 

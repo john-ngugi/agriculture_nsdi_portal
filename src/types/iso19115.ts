@@ -4,7 +4,7 @@
  * and onto a future relational / PostGIS schema.
  *
  * Only the "core metadata for geographic datasets" (ISO 19115 §6.5) plus a few
- * NSDI-useful optional elements are modelled for the first draft.
+ * datahub-relevant optional elements are modelled for the first draft.
  */
 
 /** MD_TopicCategoryCode (ISO 19115 B.5.27) */
@@ -111,7 +111,7 @@ export interface CitationDate {
   dateType: DateTypeCode;
 }
 
-/** NSDI workflow state — not ISO, used by the portal */
+/** Datahub workflow state — not ISO, used by the portal */
 export type PublicationStatus = 'draft' | 'pendingReview' | 'published' | 'rejected';
 
 export interface DatasetMetadata {

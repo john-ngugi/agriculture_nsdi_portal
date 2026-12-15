@@ -98,9 +98,9 @@ export default function Dashboard() {
       <div className="page-header">
         <div className="page-header__row">
           <div>
-            <h1>National geospatial data overview</h1>
+            <h1>Agricultural data overview</h1>
             <p>
-              Holdings registered in the NSDI catalogue with ISO 19115 metadata. Published rasters are served as WMS/WCS
+              Datasets registered in Agric CoP with ISO 19115 metadata. Published rasters are served as WMS/WCS
               and vectors as WFS/OGC API – Features. Figures come from a fictitious database for now.
             </p>
           </div>
@@ -224,7 +224,8 @@ function RecentTable({ data, onOpen }: { data: DatasetRecord[]; onOpen: (id: str
             </TableHead>
             <TableBody>
               {rows.map((row) => {
-                const d = byId.get(row.id)!;
+                const d = byId.get(row.id);
+                if (!d) return null; // DataTable can hold a removed row for one render
                 return (
                   <TableRow {...getRowProps({ row })} key={row.id} className="clickable-row" onClick={() => onOpen(row.id)}>
                     <TableCell>{d.metadata.title}</TableCell>

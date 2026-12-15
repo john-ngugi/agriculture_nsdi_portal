@@ -4,7 +4,10 @@ import {
   Breadcrumb, BreadcrumbItem, Button, ButtonSet, CodeSnippet, InlineNotification, Loading, Tab, TabList, TabPanel,
   TabPanels, Tabs, Tag,
 } from '@carbon/react';
-import { Checkmark, Close, Download, TrashCan, WarningAltFilled } from '@carbon/icons-react';
+import { Checkmark, Close, DocumentRequirements, Download, Task, TrashCan, WarningAltFilled } from '@carbon/icons-react';
+import RequestDataModal from '../components/RequestDataModal';
+import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
+import type { DataRequest } from '../types/requests';
 import DangerConfirmModal from '../components/DangerConfirmModal';
 import { datasetRepository } from '../db/repository';
 import type { DatasetRecord, ResponsibleParty } from '../types/iso19115';
@@ -15,6 +18,7 @@ import { formatBytes, formatDate, formatNumber } from '../lib/format';
 import ExtentMap from '../components/ExtentMap';
 import { DataTypeTag, FormatTag, ServiceTags, StatusTag } from '../components/StatusTag';
 import ServiceEndpoints from '../components/ServiceEndpoints';
+import ProcessingPanel from '../components/ProcessingPanel';
 import { useAuth } from '../auth';
 import { hasRole } from '../types/auth';
 import { dataTypeOf, endpointsFor } from '../lib/services';
@@ -46,12 +50,23 @@ export default function DatasetDetail() {
   const { user } = useAuth();
   const [rec, setRec] = useState<DatasetRecord | null | undefined>(undefined);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [openRequest, setOpenRequest] = useState<DataRequest | undefined>();
+
+  // Does the signed-in user already have an open request for this dataset?
+  useEffect(() => {
+    if (!user || !id) return setOpenRequest(undefined);
+    const check = () => requestRepository.openFor(user.id, id).then(setOpenRequest);
+    check();
+    window.addEventListener(REQUESTS_CHANGED, check);
+    return () => window.removeEventListener(REQUESTS_CHANGED, check);
+  }, [user, id]);
 
   useEffect(() => {
     const load = () => datasetRepository.get(id!).then((r) => setRec(r ?? null));
     load();
-    window.addEventListener('nsdi:db-changed', load);
-    return () => window.removeEventListener('nsdi:db-changed', load);
+    window.addEventListener('kadh:db-changed', load);
+    return () => window.removeEventListener('kadh:db-changed', load);
   }, [id]);
 
   if (rec === undefined) return <Loading withOverlay={false} />;
@@ -65,6 +80,9 @@ export default function DatasetDetail() {
   const canReview = hasRole(user, 'steward');
   const canSubmit = isOwner || canReview;
   const canDelete = hasRole(user, 'admin') || (isOwner && rec.publication !== 'published');
+  // Data owners (uploader or custodian organisation) don't request their own data
+  const isDataOwner = isOwner || (!!user && user.organisation === m.pointOfContact.organisationName);
+  const canRequest = rec.publication === 'published' && !isDataOwner;
 
   return (
     <>
@@ -85,23 +103,39 @@ export default function DatasetDetail() {
           <ButtonSet>
             {rec.publication === 'pendingReview' && canReview && (
               <>
-                <Button kind="secondary" renderIcon={Close} onClick={() => datasetRepository.updateStatus(rec.id, 'rejected')}>
+                <Button kind="secondary" renderIcon={Close} onClick={() => datasetRepository.updateStatus(rec.id, 'rejected', user!)}>
                   Reject
                 </Button>
-                <Button kind="primary" renderIcon={Checkmark} onClick={() => datasetRepository.updateStatus(rec.id, 'published')}>
+                <Button kind="primary" renderIcon={Checkmark} onClick={() => datasetRepository.updateStatus(rec.id, 'published', user!)}>
                   Approve &amp; publish
                 </Button>
               </>
             )}
             {(rec.publication === 'draft' || rec.publication === 'rejected') && canSubmit && (
-              <Button kind="primary" onClick={() => datasetRepository.updateStatus(rec.id, 'pendingReview')}>
+              <Button kind="primary" onClick={() => datasetRepository.updateStatus(rec.id, 'pendingReview', user!)}>
                 Submit for review
               </Button>
             )}
-            <Button kind={rec.publication === 'published' ? 'primary' : 'tertiary'} renderIcon={Download} onClick={() => downloadXml(rec)}>
+            <Button kind="tertiary" renderIcon={Download} onClick={() => downloadXml(rec)}>
               ISO 19139 XML
             </Button>
+            {canRequest && (
+              openRequest ? (
+                <Button kind="secondary" renderIcon={Task} onClick={() => navigate('/account?tab=requests')}>
+                  Your request {openRequest.reference}
+                </Button>
+              ) : (
+                <Button
+                  kind="primary"
+                  renderIcon={DocumentRequirements}
+                  onClick={() => (user ? setRequestOpen(true) : navigate('/login', { state: { from: `/datasets/${rec.id}` } }))}
+                >
+                  Request raw data
+                </Button>
+              )
+            )}
           </ButtonSet>
+          {canRequest && <RequestDataModal open={requestOpen} record={rec} onClose={() => setRequestOpen(false)} />}
         </div>
       </div>
 
@@ -202,7 +236,7 @@ export default function DatasetDetail() {
               countdown={5}
               onCancel={() => setDeleteOpen(false)}
               onConfirm={async () => {
-                await datasetRepository.remove(rec.id);
+                await datasetRepository.remove(rec.id, user!);
                 setDeleteOpen(false);
                 navigate('/catalogue', { state: { deleted: m.title } });
               }}
@@ -214,6 +248,12 @@ export default function DatasetDetail() {
               <div className="panel__title">OGC services</div>
               <ServiceEndpoints record={rec} />
             </section>
+            {dataTypeOf(rec) === 'raster' && (
+              <section className="panel" style={{ marginTop: 16 }}>
+                <div className="panel__title">Processing — OGC API – Processes</div>
+                <ProcessingPanel record={rec} />
+              </section>
+            )}
           </TabPanel>
 
           <TabPanel>
