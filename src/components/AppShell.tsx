@@ -13,7 +13,7 @@ import { notificationRepository } from '../db/notifications';
 import { useNotifications } from '../db/useNotifications';
 import NotificationItem from './NotificationItem';
 import DangerConfirmModal from './DangerConfirmModal';
-import { useThemeMode } from '../theme';
+import { CARBON_THEME, useThemeMode } from '../theme';
 import { useAuth } from '../auth';
 import { hasRole, ROLE_INFO, type Role } from '../types/auth';
 
@@ -36,6 +36,8 @@ export default function AppShell() {
   const navigate = useNavigate();
   const { mode, toggle } = useThemeMode();
   const { user, logout } = useAuth();
+  // The header is always dark; the side menu and header panels follow the chosen mode
+  const zone = `cds--${CARBON_THEME[mode]}`;
   const { items: notifications, unread } = useNotifications();
 
   // Requests needing the data owner's attention (shown next to "Data requests")
@@ -140,7 +142,7 @@ export default function AppShell() {
         </HeaderGlobalBar>
 
         {user && (
-          <HeaderPanel expanded={bellOpen} aria-label="New notifications" className="bell-panel">
+          <HeaderPanel expanded={bellOpen} aria-label="New notifications" className={`bell-panel ${zone}`}>
             <div className="bell-panel__head">
               <strong>Notifications</strong>
               <Button kind="ghost" size="sm" disabled={!unread}
@@ -157,7 +159,7 @@ export default function AppShell() {
         )}
 
         {user && (
-          <HeaderPanel expanded={userOpen} aria-label="Account menu">
+          <HeaderPanel expanded={userOpen} aria-label="Account menu" className={zone}>
             <div className="user-panel">
               <div className="user-panel__name">{user.name}</div>
               <div className="user-panel__meta">{user.email}</div>
@@ -183,7 +185,7 @@ export default function AppShell() {
           </HeaderPanel>
         )}
 
-        <SideNav aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
+        <SideNav className={`app-nav ${zone}`} aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
           <SideNavItems>
             {NAV.filter((n) => (n.signedInOnly ? hasRole(user, n.role ?? 'viewer') : !n.role || !user || hasRole(user, n.role))).map(({ to, label, icon }) => (
               <SideNavLink key={to} href={to} renderIcon={icon} isActive={isActive(to)} onClick={(e: React.MouseEvent) => go(e, to)}>

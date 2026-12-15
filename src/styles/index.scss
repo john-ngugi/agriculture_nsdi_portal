@@ -1156,3 +1156,8 @@ body {
   @include type-style('body-01');
   color: $text-secondary;
 }
+
+// Separates the light side menu from the white page
+.app-nav {
+  border-inline-end: 1px solid $border-subtle-01;
+}
