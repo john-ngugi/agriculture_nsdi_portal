@@ -27,6 +27,7 @@ body {
 
   @include breakpoint(lg) {
     margin-left: 16rem; // SideNav width
+    transition: margin-left 0.11s cubic-bezier(0.2, 0, 1, 0.9);
   }
 
   @include breakpoint-down(md) {
@@ -1160,6 +1161,28 @@ body {
 // Separates the light side menu from the white page
 .app-nav {
   border-inline-end: 1px solid $border-subtle-01;
+
+  // Menu text 20% larger than Carbon's 0.875rem
+  .cds--side-nav__link-text {
+    font-size: 1.05rem;
+    line-height: 1.5rem;
+  }
+
+  // Docked menu hidden with the header's menu button (wide screens only; small screens use the overlay)
+  @include breakpoint(lg) {
+    &.app-nav--collapsed {
+      inline-size: 0;
+      border-inline-end: 0;
+      visibility: hidden; // keeps the hidden links out of the tab order
+      transition: inline-size 0.11s cubic-bezier(0.2, 0, 1, 0.9), visibility 0s 0.11s;
+    }
+  }
+}
+
+@include breakpoint(lg) {
+  body:has(.app-nav--collapsed) .app-content {
+    margin-left: 0;
+  }
 }
 
 // ---------- Organisations ----------
