@@ -9,7 +9,7 @@ import {
 import { Add, TrashCan } from '@carbon/icons-react';
 import { useAuth } from '../auth';
 import { AuthError, PASSWORD_RULES, authRepository, passwordOk } from '../db/auth';
-import { API_SCOPES, ROLE_INFO, hasRole, keyStatus, type ApiKey, type ApiScope } from '../types/auth';
+import { API_SCOPES, MAX_API_KEYS, ROLE_INFO, hasRole, keyStatus, type ApiKey, type ApiScope } from '../types/auth';
 import { formatDate } from '../lib/format';
 import { OGC_API, OGC_BASE, WORKSPACE } from '../lib/services';
 
@@ -77,8 +77,8 @@ function Profile() {
         <TextInput id="p-org" labelText="Organisation" value={form.organisation} onChange={set('organisation')}
           invalid={!form.organisation.trim()} invalidText="Organisation is required."
           helperText={user!.organisationVerified
-            ? 'Confirmed by an administrator. Changing it needs a new confirmation.'
-            : "Not confirmed yet. An administrator must confirm it before you can manage your organisation's datasets and requests."} />
+            ? `Confirmed. Changing it needs a new confirmation${user!.role === 'orgAdmin' ? ' and ends your administrator role' : ''}, and your uploads stay with the current one.`
+            : "Not confirmed yet. One of its administrators must confirm you before you can manage your organisation's datasets and requests."} />
         <TextInput id="p-pos" labelText="Position" value={form.position} onChange={set('position')} />
         <TextInput id="p-phone" labelText="Phone" type="tel" value={form.phone} onChange={set('phone')} />
         <TextInput id="p-role" labelText="Role" value={ROLE_INFO[user!.role].label} readOnly helperText={ROLE_INFO[user!.role].description} />
@@ -180,6 +180,7 @@ function ApiKeys() {
   }, [load]);
 
   const allowedScopes = API_SCOPES.filter((s) => !('minRole' in s) || hasRole(user, s.minRole));
+  const active = keys.filter((k) => keyStatus(k) === 'active').length;
   const nameInvalid = createOpen && !name.trim();
 
   async function create() {
@@ -217,15 +218,15 @@ function ApiKeys() {
         lowContrast
         hideCloseButton
         title="API keys authenticate scripts, GIS clients and applications."
-        subtitle="Send the key in the X-API-Key header. Keys are shown once — store them in a password manager or secrets vault."
+        subtitle="Send the key in the X-API-Key header. Only a hash of each key is stored, so it is shown once: keep it in a password manager or secrets vault."
       />
       {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
       <DataTable rows={keys.map((k) => ({ id: k.id, name: k.name }))} headers={headers}>
         {({ rows, headers, getTableProps, getHeaderProps, getRowProps, getTableContainerProps }) => (
-          <TableContainer title="Your API keys" description={`${keys.filter((k) => keyStatus(k) === 'active').length} active`} {...getTableContainerProps()}>
+          <TableContainer title="Your API keys" description={`${active} of ${MAX_API_KEYS} active keys used${active >= MAX_API_KEYS ? '. Revoke one to create another.' : ''}`} {...getTableContainerProps()}>
             <TableToolbar aria-label="API key toolbar">
               <TableToolbarContent>
-                <Button renderIcon={Add} onClick={() => setCreateOpen(true)}>Create API key</Button>
+                <Button renderIcon={Add} disabled={active >= MAX_API_KEYS} onClick={() => setCreateOpen(true)}>Create API key</Button>
               </TableToolbarContent>
             </TableToolbar>
             <Table {...getTableProps()}>

@@ -16,6 +16,7 @@ DRAFT = "00000000-0000-4000-8000-000000000012"
 GEOJSON = json.dumps({"type": "FeatureCollection", "features": [
     {"type": "Feature", "properties": {"name": "a"}, "geometry": {"type": "Point", "coordinates": [36.8, -1.3]}}]}).encode()
 STRONG = "Str0ng-enough!"
+ENV = "Environmental Monitoring Centre (sample)"  # organisation of the demo provider and organisational admin (steward@)
 
 
 def tiff() -> bytes:
@@ -132,7 +133,11 @@ def test_unpublished_records_are_private(client):
     anon = client()
     assert {d["publication"] for d in anon.get("/api/datasets").json()} == {"published"}
     assert anon.get(f"/api/datasets/{DRAFT}").status_code == 404
-    assert len(client("steward").get("/api/datasets").json()) == 12
+    assert len(client("admin").get("/api/datasets").json()) == 12
+    # organisational admins see only their own organisation's drafts
+    theirs = [d for d in client("steward").get("/api/datasets").json() if d["publication"] != "published"]
+    assert all(d["metadata"]["pointOfContact"]["organisationName"] == ENV for d in theirs)
+    assert client("steward").get(f"/api/datasets/{PENDING}").status_code == 404
 
 
 def test_search(client):
@@ -233,7 +238,7 @@ def ask(c, dataset=PUBLISHED, area=None):
 
 
 def test_request_pipeline(client):
-    viewer, steward, provider = client("viewer"), client("steward"), client("provider")
+    viewer, steward, provider = client("viewer"), client("admin"), client("provider")
     assert ask(client()).status_code == 401
     assert ask(viewer, PENDING).status_code == 404
     r = ask(viewer, area={"scope": "counties", "counties": ["Meru"]}).json()
@@ -288,7 +293,7 @@ def test_nobody_decides_their_own_request(client):
 def test_inbox_read_state_and_preferences(client):
     c = client("viewer")
     items = c.get("/api/notifications").json()
-    assert {i["id"] for i in items} == {"ntf-seed-2", "ntf-seed-3", "ann-seed-1"} and not any(i["read"] for i in items)
+    assert {i["id"] for i in items} == {"ntf-seed-2", "ntf-seed-3"} and not any(i["read"] for i in items)
     c.put("/api/notifications/read", json={"ids": ["ntf-seed-2"], "read": True})
     c.put("/api/notifications/read", json={"ids": ["ntf-seed-2"], "read": True})
     assert {i["id"] for i in c.get("/api/notifications").json() if i["read"]} == {"ntf-seed-2"}
@@ -298,21 +303,193 @@ def test_inbox_read_state_and_preferences(client):
     assert {i["id"] for i in c.get("/api/notifications").json()} == {"ntf-seed-2"}
 
 
-def test_announcements(client):
-    admin, viewer = client("admin"), client("viewer")
-    body = {"type": "News", "title": "Hello", "body": "World", "audience": "everyone", "important": True}
-    assert viewer.post("/api/announcements", json=body).status_code == 403
-    assert admin.post("/api/announcements", json={**body, "link": "//evil.example"}).status_code == 422
-    draft = admin.post("/api/announcements", json=body).json()
-    assert draft["status"] == "draft" and "Hello" not in titles(viewer)
-    url = f"/api/announcements/{draft['id']}"
-    admin.put(url, json={**body, "publishAt": "2999-01-01T00:00:00Z"})
-    assert "Hello" not in titles(viewer)  # scheduled
-    assert admin.put(url, json=body).status_code == 409
-    sent = admin.post("/api/announcements", json={**body, "title": "Now", "publishAt": "2026-01-01T00:00:00Z"}).json()
-    assert "Now" in titles(viewer)
-    admin.post(f"/api/announcements/{sent['id']}/withdraw")
-    assert "Now" not in titles(viewer)
-    stewards = {**body, "title": "Staff", "audience": "stewards", "publishAt": "2026-01-01T00:00:00Z"}
-    admin.post("/api/announcements", json=stewards)
-    assert "Staff" in titles(client("steward")) and "Staff" not in titles(viewer)
+def test_announcements_stay_in_the_organisation(client):
+    boss, provider, viewer = client("steward"), client("provider"), client("viewer")
+    url = f"/api/organisations/{org_id(boss)}/announcements"
+    body = {"type": "News", "title": "Hello", "body": "World", "important": True}
+    assert "Metadata clinic this Friday" in titles(provider) and "Metadata clinic this Friday" not in titles(viewer)
+    assert provider.post(url, json=body).status_code == viewer.post(url, json=body).status_code == 403
+    assert boss.post(url, json={**body, "link": "//evil.example"}).status_code == 422
+    draft = boss.post(url, json=body).json()
+    assert draft["status"] == "draft" and "Hello" not in titles(provider)
+    boss.put(f"{url}/{draft['id']}", json={**body, "publishAt": "2999-01-01T00:00:00Z"})
+    assert "Hello" not in titles(provider)  # scheduled
+    assert boss.put(f"{url}/{draft['id']}", json=body).status_code == 409
+    sent = boss.post(url, json={**body, "title": "Now", "publishAt": "2026-01-01T00:00:00Z"}).json()
+    assert "Now" in titles(provider) and "Now" not in titles(viewer)
+    other = f"/api/organisations/{org_id(boss, 'National Mapping Office (sample)')}/announcements"
+    assert boss.post(other, json=body).status_code == 403
+    assert client("admin").post(f"{other}/{sent['id']}/withdraw").status_code == 404
+    boss.post(f"{url}/{sent['id']}/withdraw")
+    assert "Now" not in titles(provider)
+    # nobody writes platform-wide announcements any more
+    assert client("admin").post("/api/announcements", json=body).status_code == 404
+
+
+# ---------- organisations ----------
+def org_id(c, name=ENV):
+    return next(o["id"] for o in c.get("/api/organisations").json() if o["name"] == name)
+
+
+def test_org_admin_manages_only_their_own_organisation(client):
+    boss, admin = client("steward"), client("admin")
+    own, other = org_id(boss), org_id(boss, "National Mapping Office (sample)")
+    assert {u["email"].split("@")[0] for u in boss.get(f"/api/organisations/{own}/members").json()} == {"steward", "provider"}
+    for path in ("members", "invitations", "announcements"):
+        assert boss.get(f"/api/organisations/{other}/{path}").status_code == 403
+        assert admin.get(f"/api/organisations/{other}/{path}").status_code == 200
+        assert client("provider").get(f"/api/organisations/{own}/{path}").status_code == 403
+    assert boss.put(f"/api/organisations/{other}", json={"description": "x"}).status_code == 403
+    assert boss.post("/api/organisations", json={"name": "New"}).status_code == 403
+    assert boss.get("/api/users").status_code == 403
+    # data of other organisations: no approving, no deleting
+    assert boss.patch(f"/api/datasets/{PENDING}/status", json={"status": "published"}).status_code == 404
+    assert boss.delete(f"/api/datasets/{PUBLISHED}").status_code == 403
+    assert admin.patch(f"/api/datasets/{PENDING}/status", json={"status": "published"}).status_code == 200
+    assert boss.delete("/api/datasets/00000000-0000-4000-8000-000000000010").status_code == 204  # its own, published
+
+
+def test_uploads_belong_to_the_uploaders_organisation(client):
+    rec = record()
+    rec["metadata"]["pointOfContact"] = {**rec["metadata"]["pointOfContact"], "organisationName": "National Mapping Office (sample)"}
+    made = upload(client("provider"), rec).json()
+    assert made["metadata"]["pointOfContact"]["organisationName"] == ENV
+    assert upload(client("admin"), {**rec, "id": str(uuid.uuid4())}).json()["metadata"]["pointOfContact"]["organisationName"] != ENV
+
+
+def test_members(client):
+    boss, provider = client("steward"), client("provider")
+    url = f"/api/organisations/{org_id(boss)}/members"
+    new = client()
+    user = new.post("/api/auth/register", json={
+        "email": "new@example.ke", "password": STRONG, "name": "New Person", "organisation": ENV.upper(), "role": "publisher"}).json()
+    assert user["organisation"] == ENV and not user["organisationVerified"]
+    assert f"New Person asks to join {ENV}" in titles(boss)
+    assert boss.patch(f"{url}/{user['id']}", json={"role": "admin"}).status_code == 422  # superadmins are out of reach
+    assert boss.patch(f"{url}/user-1", json={"role": "viewer"}).status_code == 404
+    assert boss.patch(f"{url}/user-2", json={"role": "viewer"}).status_code == 400  # themselves
+    assert boss.patch(f"{url}/{user['id']}", json={"role": "orgAdmin"}).json()["organisationVerified"]
+    new.post("/api/auth/login", json={"email": "new@example.ke", "password": STRONG})
+    assert new.get(url).status_code == 200
+
+    rec = record(publication="draft")
+    upload(provider, rec)
+    assert boss.delete(f"{url}/user-3").status_code == 204
+    me = provider.get("/api/auth/me").json()
+    assert me["role"] == "viewer" and me["organisation"] == ""
+    assert provider.get(f"/api/datasets/{rec['id']}").status_code == 404  # the data stays with the organisation
+    assert boss.get(f"/api/datasets/{rec['id']}").status_code == 200
+    # moving to another organisation doesn't carry administrator rights along
+    moved = new.put("/api/account/profile", json={"name": "New Person", "organisation": "National Mapping Office (sample)"}).json()
+    assert moved["role"] == "publisher" and not moved["organisationVerified"] and new.get(url).status_code == 403
+
+
+def test_invitations(client):
+    boss = client("steward")
+    url = f"/api/organisations/{org_id(boss)}/invitations"
+    assert boss.post(url, json={"email": "provider@datahub.example.ke"}).status_code == 409
+    assert boss.post(url, json={"email": "a@example.ke", "role": "admin"}).status_code == 422
+    first = boss.post(url, json={"email": "A@example.ke", "role": "publisher"}).json()["token"]
+    token = boss.post(url, json={"email": "a@example.ke", "role": "publisher"}).json()["token"]
+    assert token not in boss.get(url).text
+    c = client()
+    assert c.post("/api/invitations/lookup", json={"token": first}).status_code == 404  # replaced
+    assert c.post("/api/invitations/lookup", json={"token": token}).json()["organisation"]["name"] == ENV
+    assert client("viewer").post("/api/invitations/accept", json={"token": token}).status_code == 403  # someone else's
+    assert c.post("/api/invitations/accept", json={"token": token, "name": "A", "password": "weak"}).status_code == 400
+    made = c.post("/api/invitations/accept", json={"token": token, "name": "A", "password": STRONG}).json()
+    assert made["email"] == "a@example.ke" and made["role"] == "publisher" and made["organisationVerified"]
+    assert c.post("/api/invitations/accept", json={"token": token, "name": "A", "password": STRONG}).status_code == 404  # used
+    # an existing account joins by signing in
+    body = boss.post(url, json={"email": "viewer@datahub.example.ke", "role": "viewer"}).json()
+    assert c.post("/api/invitations/accept", json={"token": body["token"], "name": "V", "password": STRONG}).status_code == 409
+    viewer = client("viewer")
+    assert viewer.post("/api/invitations/accept", json={"token": body["token"]}).json()["organisation"] == ENV
+    cancelled = boss.post(url, json={"email": "b@example.ke"}).json()
+    boss.delete(f"{url}/{cancelled['invitation']['id']}")
+    assert c.post("/api/invitations/lookup", json={"token": cancelled["token"]}).status_code == 404
+
+
+def test_branding(client):
+    boss, anon = client("steward"), client()
+    url = f"/api/organisations/{org_id(boss)}"
+    assert boss.put(url, json={"website": "javascript:alert(1)"}).status_code == 422
+    assert boss.put(url, json={"description": "We watch the land.", "accent": "#198038", "website": "https://env.example.ke"}).status_code == 200
+    assert boss.put(f"{url}/logo", content=b"<svg onload=alert(1)>").status_code == 400
+    assert boss.put(f"{url}/logo", content=b"\x89PNG\r\n\x1a\n" + b"0" * 600_000).status_code == 413
+    png = b"\x89PNG\r\n\x1a\nrest"
+    assert client("provider").put(f"{url}/logo", content=png).status_code == 403
+    logo = boss.put(f"{url}/logo", content=png).json()["logo"]
+    got = anon.get(logo)
+    assert got.content == png and got.headers["content-type"] == "image/png"
+    assert "logo" not in boss.delete(f"{url}/logo").json() and anon.get(logo).status_code == 404
+
+
+def test_platform_news_is_automatic(client):
+    admin = client("admin")
+    assert admin.post("/api/organisations", json={"name": "Tea Board"}).status_code == 201
+    assert admin.post("/api/organisations", json={"name": "tea board"}).status_code == 409
+    assert "New organisation: Tea Board" in titles(client("viewer"))
+
+
+# ---------- restrictions ----------
+def test_four_active_api_keys(client):
+    c = client("viewer")
+    make = lambda: c.post("/api/account/keys", json={"name": "k", "scopes": ["catalogue:read"]})  # noqa: E731
+    made = [make() for _ in range(4)]
+    assert all(m.status_code == 201 for m in made) and make().status_code == 409
+    c.delete(f"/api/account/keys/{made[0].json()['key']['id']}")
+    assert make().status_code == 201  # revoked keys don't count
+
+
+def test_only_public_data_under_an_open_licence(client):
+    c = client("provider")
+    assert upload(c, record(classification="restricted")).status_code == 422
+    assert upload(c, record(accessConstraints="restricted")).status_code == 422
+    assert upload(c, record(otherConstraints="All rights reserved")).status_code == 422
+    assert upload(c, record(otherConstraints="ODbL 1.0")).status_code == 201
+    assert len(c.get("/api/datasets", params={"licence": "ODbL 1.0"}).json()) == 1
+
+
+# ---------- data on the map ----------
+def test_map_shows_the_stored_data(client, tmp_path):
+    import fiona
+
+    c = client("provider")
+    rec = record()
+    upload(c, rec)
+    url = f"/api/datasets/{rec['id']}/map"
+    got = c.get(url).json()
+    assert got["kind"] == "vector" and got["total"] == got["shown"] == 1
+    assert got["geojson"]["geometries"] == [{"type": "Point", "coordinates": [36.8, -1.3]}]
+    assert "properties" not in c.get(url).text and c.get(f"{url}.png").status_code == 404
+    assert c.get(f"/api/datasets/{rec['id']}").json()["hasFile"] is True
+    assert client().get(url).status_code == 404  # unpublished data stays private
+    assert client().get(f"/api/datasets/{PUBLISHED}/map").status_code == 404  # sample without a file
+
+    raster = record("GeoTIFF", spatialRepresentationType="grid")
+    upload(c, raster, ("r.tif", tiff()))
+    got = c.get(f"/api/datasets/{raster['id']}/map").json()
+    assert got["kind"] == "raster" and np.allclose(got["bounds"], [36, -2, 37, -1], atol=0.01)
+    assert c.get(got["url"]).content.startswith(b"\x89PNG") and client().get(got["url"]).status_code == 404
+
+    table = {**record("CSV"), "technical": {"latitudeColumn": "N", "longitudeColumn": "E"}}
+    table["metadata"]["referenceSystem"] = {"code": "32737", "codeSpace": "EPSG"}  # metres, not degrees
+    upload(c, table, ("t.csv", b"N,E\n9857312,257423\n,\nx,1\n"))
+    got = c.get(f"/api/datasets/{table['id']}/map").json()
+    assert got["total"] == 1 and np.allclose(got["geojson"]["geometries"][0]["coordinates"], [36.82, -1.29], atol=0.001)
+
+    # a projected, zipped shapefile
+    schema = {"geometry": "Polygon", "properties": {"secret": "str"}}
+    square = [(250000, 9850000), (250000, 9860000), (260000, 9860000), (260000, 9850000), (250000, 9850000)]
+    with fiona.open(tmp_path / "s.shp", "w", driver="ESRI Shapefile", crs="EPSG:32737", schema=schema) as out:
+        out.write({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [square]}, "properties": {"secret": "hidden"}})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for e in ("shp", "shx", "dbf", "prj"):
+            z.write(tmp_path / f"s.{e}", f"s.{e}")
+    shp = record("Shapefile")
+    upload(c, shp, ("s.zip", buf.getvalue()))
+    res = c.get(f"/api/datasets/{shp['id']}/map")
+    assert res.json()["geojson"]["geometries"][0]["type"] == "Polygon" and "hidden" not in res.text
+    assert 36 < res.json()["bounds"][0] < 37

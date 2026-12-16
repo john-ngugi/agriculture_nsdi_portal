@@ -18,7 +18,8 @@ from .config import get_settings
 from .db import get_db
 from .models import ApiKey, User, UserSession
 
-ROLES = ["viewer", "publisher", "steward", "admin"]
+# orgAdmin manages one organisation; admin is the superadmin, with access to everything
+ROLES = ["viewer", "publisher", "orgAdmin", "admin"]
 COOKIE = "agric_cop_session"
 PASSWORD_RULES = "At least 10 characters, with upper- and lower-case letters, a number and a symbol."
 
@@ -37,6 +38,13 @@ def sha256(value: str) -> str:
 
 def has_role(user: User | None, minimum: str) -> bool:
     return user is not None and ROLES.index(user.role) >= ROLES.index(minimum)
+
+
+def manages(user: User | None, organisation: str) -> bool:
+    """Superadmins manage every organisation; organisational admins only the one they are confirmed in."""
+    if has_role(user, "admin"):
+        return True
+    return has_role(user, "orgAdmin") and user.organisation_verified and user.organisation == organisation
 
 
 # ---------- passwords ----------
@@ -155,7 +163,7 @@ SignedIn = Annotated[User, Depends(signed_in)]
 
 def admin_only(user: SignedIn) -> User:
     if not has_role(user, "admin"):
-        raise HTTPException(403, "Only administrators can do that.")
+        raise HTTPException(403, "Only superadmins can do that.")
     return user
 
 

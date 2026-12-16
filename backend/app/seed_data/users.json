@@ -5,17 +5,17 @@
     "password": "Admin#2026",
     "name": "Demo Administrator",
     "organisation": "National Mapping Office (sample)",
-    "position": "Portal administrator",
+    "position": "Superadmin",
     "role": "admin"
   },
   {
     "id": "user-2",
     "email": "steward@datahub.example.ke",
     "password": "Steward#2026",
-    "name": "Demo Data Steward",
-    "organisation": "National Mapping Office (sample)",
-    "position": "Metadata steward",
-    "role": "steward"
+    "name": "Demo Organisation Admin",
+    "organisation": "Environmental Monitoring Centre (sample)",
+    "position": "Data manager",
+    "role": "orgAdmin"
   },
   {
     "id": "user-3",

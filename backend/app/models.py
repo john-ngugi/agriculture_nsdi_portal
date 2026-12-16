@@ -15,6 +15,35 @@ from .db import Base
 Timestamp = DateTime(timezone=True)
 
 
+class Organisation(Base):
+    """People and datasets refer to it by name."""
+
+    __tablename__ = "organisations"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(Text)
+    accent: Mapped[str | None] = mapped_column(String(7))  # #rrggbb
+    logo: Mapped[str | None] = mapped_column(String(50))  # file name in storage/organisations/<id>
+    created_at: Mapped[datetime] = mapped_column(Timestamp)
+
+    __table_args__ = (Index("one_organisation_per_name", text("lower(name)"), unique=True),)
+
+
+class Invitation(Base):
+    __tablename__ = "invitations"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    organisation_id: Mapped[str] = mapped_column(ForeignKey("organisations.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    role: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Timestamp)
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+    accepted_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    revoked_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -22,7 +51,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(200))
     organisation: Mapped[str] = mapped_column(String(200))
     # People type their own organisation when they register, so it gives no rights over that
-    # organisation's data until an administrator has confirmed it.
+    # organisation's data until one of its administrators (or a superadmin) has confirmed it.
     organisation_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     position: Mapped[str | None] = mapped_column(String(200))
     phone: Mapped[str | None] = mapped_column(String(50))
@@ -129,8 +158,11 @@ class Notification(Base):
 
 
 class Announcement(Base):
+    """Written by an organisation for its own members. Platform news is automatic (see notify.py)."""
+
     __tablename__ = "announcements"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    organisation: Mapped[str | None] = mapped_column(Text)
     type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text)

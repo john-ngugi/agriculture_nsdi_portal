@@ -11,11 +11,14 @@ import LayerControl, { DEFAULT_FILTERS, applyLayerFilters, type LayerFilters } f
 
 const LAYERS_KEY = 'kadh.coverage.layers';
 
+/** County circles would cover the data, so they start switched off */
+const START: MapLayers = { ...DEFAULT_LAYERS, counties: false };
+
 function initialLayers(): MapLayers {
   try {
-    return { ...DEFAULT_LAYERS, ...JSON.parse(localStorage.getItem(LAYERS_KEY) ?? '{}') };
+    return { ...START, ...JSON.parse(localStorage.getItem(LAYERS_KEY) ?? '{}') };
   } catch {
-    return DEFAULT_LAYERS;
+    return START;
   }
 }
 
@@ -54,7 +57,7 @@ export default function CoverageMap() {
               {formatNumber(visible.length)} of {formatNumber(data.length)} datasets shown. They cover{' '}
               <strong>{coverage.toFixed(1)}%</strong> of Kenya's land area; {gaps.length}{' '}
               {gaps.length === 1 ? 'county has' : 'counties have'} no data. Use the layers panel to filter, find a
-              dataset, or switch between footprints and a density grid.
+              dataset, or switch between the data and a density grid. Percentages are worked out from each dataset's extent.
             </p>
           </div>
           <Checkbox id="cov-pub" labelText="Published datasets only" checked={publishedOnly}

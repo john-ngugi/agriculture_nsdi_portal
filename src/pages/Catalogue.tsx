@@ -8,11 +8,11 @@ import { CloudUpload } from '@carbon/icons-react';
 import { useDatasets } from '../db/useDatasets';
 import { formatBytes, formatDate } from '../lib/format';
 import { DATA_TYPE_LABEL, PROTOCOLS_FOR, SERVICES, dataTypeOf, type DataType } from '../lib/services';
-import { TOPIC_CATEGORIES, type PublicationStatus } from '../types/iso19115';
+import { LICENCES, TOPIC_CATEGORIES, type PublicationStatus } from '../types/iso19115';
 import { DataTypeTag, STATUS_LABELS, ServiceTags, StatusTag } from '../components/StatusTag';
 
 const ALL = { id: '', label: 'All' };
-const TYPE_ITEMS = [
+const STRUCTURE_ITEMS = [
   ALL,
   ...(['raster', 'vector'] as DataType[]).map((t) => ({
     id: t,
@@ -22,14 +22,17 @@ const TYPE_ITEMS = [
 const STATUS_ITEMS = [ALL, ...Object.entries(STATUS_LABELS).map(([id, label]) => ({ id, label }))];
 const TOPIC_ITEMS = [ALL, ...TOPIC_CATEGORIES.map((t) => ({ id: t.code, label: t.label }))];
 
+const LICENCE_ITEMS = [ALL, ...LICENCES.map((l) => ({ id: l.id, label: l.id }))];
+
 const HEADERS = [
   { key: 'title', header: 'Title' },
-  { key: 'type', header: 'Type' },
+  { key: 'structure', header: 'Structure' },
   { key: 'services', header: 'Access (APIs)' },
   { key: 'size', header: 'Size' },
   { key: 'place', header: 'Geographic coverage' },
   { key: 'crs', header: 'Native CRS' },
   { key: 'custodian', header: 'Custodian' },
+  { key: 'licence', header: 'Licence' },
   { key: 'status', header: 'Status' },
   { key: 'uploaded', header: 'Uploaded' },
 ];
@@ -39,16 +42,18 @@ export default function Catalogue() {
   const location = useLocation();
   const [deleted, setDeleted] = useState<string | undefined>((location.state as { deleted?: string } | null)?.deleted);
   const [text, setText] = useState('');
-  const [type, setType] = useState(ALL);
+  const [structure, setStructure] = useState(ALL);
+  const [licence, setLicence] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const { data, loading } = useDatasets({
     text,
-    dataType: (type.id || undefined) as DataType | undefined,
+    dataType: (structure.id || undefined) as DataType | undefined,
     publication: (status.id || undefined) as PublicationStatus | undefined,
     topic: topic.id || undefined,
+    licence: licence.id || undefined,
   });
   const byId = new Map(data.map((d) => [d.id, d]));
   // Back to page 1 whenever the result set changes size
@@ -59,12 +64,13 @@ export default function Catalogue() {
   const rows = data.map((d) => ({
     id: d.id,
     title: d.metadata.title,
-    type: dataTypeOf(d),
+    structure: dataTypeOf(d),
     services: PROTOCOLS_FOR[dataTypeOf(d)].join(' '),
     size: d.metadata.transferSize,
     place: d.metadata.geographicDescription ?? '—',
     crs: `EPSG:${d.metadata.referenceSystem.code}`,
     custodian: d.metadata.pointOfContact.organisationName,
+    licence: d.metadata.otherConstraints,
     status: d.publication,
     uploaded: d.uploadedAt,
   }));
@@ -76,7 +82,7 @@ export default function Catalogue() {
           <div>
             <h1>Data catalogue</h1>
             <p>
-              Search datasets registered in Agric CoP. Published rasters are available through WMS and WCS; vectors through
+              Search datasets registered in Agric CoP. All are public, each under the open licence shown. Published rasters are available through WMS and WCS; vectors through
               WFS and OGC API – Features, in the output format of your choice.
             </p>
           </div>
@@ -119,9 +125,12 @@ export default function Catalogue() {
                     }}
                   />
                   <div className="toolbar-filters">
-                    <Dropdown id="f-type" titleText="" hideLabel label="Type" type="inline" items={TYPE_ITEMS}
-                      itemToString={(i) => (i ? `Type: ${i.label}` : '')} selectedItem={type}
-                      onChange={({ selectedItem }) => { setType(selectedItem ?? ALL); setPage(1); }} />
+                    <Dropdown id="f-structure" titleText="" hideLabel label="Structure" type="inline" items={STRUCTURE_ITEMS}
+                      itemToString={(i) => (i ? `Structure: ${i.label}` : '')} selectedItem={structure}
+                      onChange={({ selectedItem }) => { setStructure(selectedItem ?? ALL); setPage(1); }} />
+                    <Dropdown id="f-licence" titleText="" hideLabel label="Licence" type="inline" items={LICENCE_ITEMS}
+                      itemToString={(i) => (i ? `Licence: ${i.label}` : '')} selectedItem={licence}
+                      onChange={({ selectedItem }) => { setLicence(selectedItem ?? ALL); setPage(1); }} />
                     <Dropdown id="f-topic" titleText="" hideLabel label="Topic" type="inline" items={TOPIC_ITEMS}
                       itemToString={(i) => (i ? `Topic: ${i.label}` : '')} selectedItem={topic}
                       onChange={({ selectedItem }) => { setTopic(selectedItem ?? ALL); setPage(1); }} />
@@ -155,7 +164,7 @@ export default function Catalogue() {
                           const v = cell.value;
                           return (
                             <TableCell key={cell.id} className={k === 'crs' ? 'mono' : undefined}>
-                              {k === 'type' ? <DataTypeTag type={v} />
+                              {k === 'structure' ? <DataTypeTag type={v} />
                                 : k === 'services' ? <ServiceTags record={d} />
                                 : k === 'status' ? <StatusTag status={v} />
                                 : k === 'size' ? formatBytes(v)

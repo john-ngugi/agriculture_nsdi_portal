@@ -1,9 +1,9 @@
 /**
  * Messages and notifications.
  *
- *   platform event ─┐
- *                   ├─→ audience rule → store → each user's preferences → inbox / bell
- *   announcement  ──┘
+ *   platform event (automatic) ──┐
+ *                                ├─→ audience rule → store → each user's preferences → inbox / bell
+ *   organisation's announcement ─┘
  *
  * Each notification is stored once with an audience; who sees it is worked out
  * when a user opens their inbox. Read state and preferences are kept per user.
@@ -11,9 +11,9 @@
 import type { Role } from './auth';
 
 export const CATEGORIES = {
-  announcement: { label: 'Announcements', tag: 'purple', description: 'News, new features and planned maintenance from the Agric CoP team.' },
-  dataset: { label: 'New and removed datasets', tag: 'teal', description: 'When a dataset is published to the catalogue or removed from it.' },
-  review: { label: 'Dataset review', tag: 'blue', description: 'Datasets waiting for review (stewards) and decisions on your datasets (providers).' },
+  announcement: { label: 'Organisation announcements', tag: 'purple', description: 'Messages from the administrators of your organisation.' },
+  dataset: { label: 'Platform updates', tag: 'teal', description: 'Automatic: new and removed datasets, and new organisations.' },
+  review: { label: 'Reviews and membership', tag: 'blue', description: 'Datasets and people waiting for approval, and decisions about yours.' },
   request: { label: 'Data requests', tag: 'cyan', description: 'New requests for your data, and progress on requests you have made.' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
@@ -23,7 +23,8 @@ export type Audience =
   | { kind: 'role'; min: Role }
   | { kind: 'user'; id: string }
   /** The uploader, or data providers in the custodian organisation */
-  | { kind: 'dataOwner'; organisation: string; ownerId?: string };
+  | { kind: 'dataOwner'; organisation: string; ownerId?: string }
+  | { kind: 'orgAdmin'; organisation: string };
 
 export interface AppNotification {
   id: string;
@@ -41,22 +42,15 @@ export interface AppNotification {
   important?: boolean;
 }
 
-export const ANNOUNCEMENT_TYPES = ['News', 'New feature', 'Platform change', 'Planned maintenance'] as const;
+export const ANNOUNCEMENT_TYPES = ['News', 'Event', 'Notice'] as const;
 
-export const AUDIENCE_OPTIONS = {
-  everyone: { label: 'Everyone with an account', audience: { kind: 'everyone' } },
-  providers: { label: 'Data providers, stewards and admins', audience: { kind: 'role', min: 'publisher' } },
-  stewards: { label: 'Stewards and admins only', audience: { kind: 'role', min: 'steward' } },
-} as const satisfies Record<string, { label: string; audience: Audience }>;
-export type AudienceOption = keyof typeof AUDIENCE_OPTIONS;
-
+/** Written by an organisational admin, for the members of that organisation */
 export interface Announcement {
   id: string;
   type: (typeof ANNOUNCEMENT_TYPES)[number];
   title: string;
   body: string;
   link?: string;
-  audience: AudienceOption;
   important: boolean;
   status: 'draft' | 'published' | 'withdrawn';
   /** When it appears in inboxes; in the future = scheduled */

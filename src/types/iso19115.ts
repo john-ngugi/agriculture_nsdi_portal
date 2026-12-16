@@ -38,16 +38,16 @@ export const ROLE_CODES = [
 ] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
-/** MD_RestrictionCode (B.5.24) */
-export const RESTRICTION_CODES = [
-  'copyright', 'patent', 'patentPending', 'trademark', 'license',
-  'intellectualPropertyRights', 'restricted', 'otherRestrictions',
+/** Agric CoP holds public data only, each dataset under one of these open licences (Licence in backend/app/schemas.py) */
+export const LICENCES = [
+  { id: 'CC0 1.0', label: 'CC0 1.0 — no conditions', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+  { id: 'CC BY 4.0', label: 'CC BY 4.0 — credit the source', url: 'https://creativecommons.org/licenses/by/4.0/' },
+  { id: 'CC BY-SA 4.0', label: 'CC BY-SA 4.0 — credit, share alike', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  { id: 'CC BY-NC 4.0', label: 'CC BY-NC 4.0 — credit, non-commercial', url: 'https://creativecommons.org/licenses/by-nc/4.0/' },
+  { id: 'CC BY-NC-SA 4.0', label: 'CC BY-NC-SA 4.0 — credit, non-commercial, share alike', url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' },
+  { id: 'ODbL 1.0', label: 'ODbL 1.0 — open database, share alike', url: 'https://opendatacommons.org/licenses/odbl/1-0/' },
 ] as const;
-export type RestrictionCode = (typeof RESTRICTION_CODES)[number];
-
-/** MD_ClassificationCode (B.5.11) */
-export const CLASSIFICATION_CODES = ['unclassified', 'restricted', 'confidential', 'secret', 'topSecret'] as const;
-export type ClassificationCode = (typeof CLASSIFICATION_CODES)[number];
+export type LicenceId = (typeof LICENCES)[number]['id'];
 
 /** MD_ProgressCode (B.5.23) */
 export const PROGRESS_CODES = [
@@ -153,9 +153,9 @@ export interface DatasetMetadata {
 
   // ---- MD_Constraints / MD_LegalConstraints / MD_SecurityConstraints ----
   useLimitation: string;
-  accessConstraints: RestrictionCode;
-  otherConstraints?: string; // e.g. license name / URL
-  classification: ClassificationCode;
+  accessConstraints: 'license';
+  otherConstraints: LicenceId;
+  classification: 'unclassified';
 
   // ---- MD_Distribution ----
   /** Source (ingest) format. Distribution formats/endpoints are derived from the OGC services. */
@@ -183,4 +183,6 @@ export interface DatasetRecord {
   /** Portal user id of the uploader (absent for seed/legacy records) */
   ownerId?: string;
   uploadedAt: string;
+  /** The server stores the data file, so it can be drawn on the map */
+  hasFile?: boolean;
 }

@@ -9,7 +9,10 @@ LongStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 OptStr = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None
 Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")]
 
-Role = Literal["viewer", "publisher", "steward", "admin"]
+Role = Literal["viewer", "publisher", "orgAdmin", "admin"]
+MemberRole = Literal["viewer", "publisher", "orgAdmin"]  # only superadmins make superadmins
+# Only public data is accepted, under one of these open licences (LICENCES in src/types/iso19115.ts)
+Licence = Literal["CC0 1.0", "CC BY 4.0", "CC BY-SA 4.0", "CC BY-NC 4.0", "CC BY-NC-SA 4.0", "ODbL 1.0"]
 Publication = Literal["draft", "pendingReview", "published", "rejected"]
 DataFormat = Literal["GPKG", "GeoTIFF", "Shapefile", "GeoJSON", "CSV", "XLSX"]
 DataType = Literal["raster", "vector"]
@@ -53,6 +56,35 @@ class ApiKeyIn(BaseModel):
 class UserAdminIn(BaseModel):
     role: Role | None = None
     organisationVerified: bool | None = None
+
+
+# ---------- organisations ----------
+class OrganisationIn(BaseModel):
+    name: Str
+
+
+class BrandingIn(BaseModel):
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
+    website: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300, pattern=r"^(https?://[^\s]+)?$")] | None = None
+    accent: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] | None = None
+
+
+class MemberIn(BaseModel):
+    role: MemberRole | None = None
+
+
+class InvitationIn(BaseModel):
+    email: Email
+    role: MemberRole = "viewer"
+
+
+class TokenIn(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class AcceptInvitationIn(TokenIn):
+    name: Str | None = None
+    password: str | None = Field(default=None, max_length=200)
 
 
 # ---------- datasets (ISO 19115) ----------
@@ -126,9 +158,9 @@ class Metadata(BaseModel):
     temporalExtent: Period | None = None
     referenceSystem: ReferenceSystem
     useLimitation: LongStr
-    accessConstraints: Str
-    otherConstraints: LongStr | None = None
-    classification: Literal["unclassified", "restricted", "confidential", "secret", "topSecret"]
+    accessConstraints: Literal["license"]
+    otherConstraints: Licence
+    classification: Literal["unclassified"]
     distributionFormat: DistributionFormat
     transferSize: int = Field(ge=0)
     onlineResource: OptStr = None
@@ -211,10 +243,9 @@ class PreferencesIn(BaseModel):
 
 
 class AnnouncementIn(BaseModel):
-    type: Literal["News", "New feature", "Platform change", "Planned maintenance"]
+    type: Literal["News", "Event", "Notice"]
     title: Str
     body: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20_000)]
     link: Annotated[str, StringConstraints(max_length=300, pattern=r"^/([^/\\].*)?$")] | None = None  # in-app paths only
-    audience: Literal["everyone", "providers", "stewards"]
     important: bool = False
     publishAt: datetime | None = None

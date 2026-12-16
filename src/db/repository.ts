@@ -15,6 +15,7 @@ export interface DatasetQuery {
   dataType?: DataType;
   topic?: string;
   publication?: PublicationStatus;
+  licence?: string;
 }
 
 export interface DatasetRepository {

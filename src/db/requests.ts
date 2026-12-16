@@ -28,7 +28,7 @@ export const requestRepository = {
 
   mine: () => api<DataRequest[]>('/requests/mine'),
 
-  /** Requests the signed-in user can act on as data owner / steward */
+  /** Requests the signed-in user can act on as data owner, or as superadmin */
   inbox: () => api<DataRequest[]>('/requests/inbox'),
 
   async openCount(): Promise<number> {

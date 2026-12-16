@@ -5,11 +5,8 @@ import {
   Tag, TextArea, TextInput,
 } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
-import { useAuth } from '../auth';
 import { NOTIFICATIONS_CHANGED, notificationRepository } from '../db/notifications';
-import {
-  ANNOUNCEMENT_TYPES, AUDIENCE_OPTIONS, announcementState, type Announcement, type AnnouncementState, type AudienceOption,
-} from '../types/notifications';
+import { ANNOUNCEMENT_TYPES, announcementState, type Announcement, type AnnouncementState } from '../types/notifications';
 import DangerConfirmModal from './DangerConfirmModal';
 
 const STATE: Record<AnnouncementState, { label: string; tag: 'gray' | 'blue' | 'green' | 'red' }> = {
@@ -26,15 +23,14 @@ const LINKS = [
   { to: '/upload', label: 'Upload dataset' },
 ];
 const BLANK = {
-  type: 'News' as Announcement['type'], title: '', body: '', link: '', audience: 'everyone' as AudienceOption,
+  type: 'News' as Announcement['type'], title: '', body: '', link: '',
   important: false, timing: 'now' as 'now' | 'later', sendAt: '',
 };
 const when = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('en-KE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
-/** Admins write, schedule and withdraw messages to users. */
-export default function Announcements() {
-  const { user } = useAuth();
+/** Organisational admins write, schedule and withdraw messages to their organisation's members. */
+export default function Announcements({ organisationId }: { organisationId: string }) {
   const [rows, setRows] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<{ id?: string } | null>(null);
   const [f, setF] = useState(BLANK);
@@ -43,20 +39,18 @@ export default function Announcements() {
   const [withdrawing, setWithdrawing] = useState<Announcement | null>(null);
 
   useEffect(() => {
-    if (!user) return;
-    const load = () => notificationRepository.announcements().then(setRows, () => {});
+    const load = () => notificationRepository.announcements(organisationId).then(setRows, () => {});
     load();
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
-  }, [user]);
-  if (!user) return null;
+  }, [organisationId]);
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
     setF((x) => ({ ...x, [k]: v }));
     setErrors((e) => ({ ...e, [k]: '' }));
   };
   const open = (a?: Announcement) => {
-    setF(a ? { ...BLANK, type: a.type, title: a.title, body: a.body, link: a.link ?? '', audience: a.audience, important: a.important } : BLANK);
+    setF(a ? { ...BLANK, type: a.type, title: a.title, body: a.body, link: a.link ?? '', important: a.important } : BLANK);
     setErrors({});
     setEditing({ id: a?.id });
   };
@@ -71,7 +65,8 @@ export default function Announcements() {
     const publishAt = !send ? undefined : f.timing === 'later' ? new Date(f.sendAt).toISOString() : new Date().toISOString();
     try {
       await notificationRepository.saveAnnouncement(
-        { type: f.type, title: f.title.trim(), body: f.body.trim(), link: f.link || undefined, audience: f.audience, important: f.important },
+        organisationId,
+        { type: f.type, title: f.title.trim(), body: f.body.trim(), link: f.link || undefined, important: f.important },
         { id: editing?.id, publishAt },
       );
       setFlash(!send ? 'Draft saved.' : f.timing === 'later' ? `Scheduled for ${when(publishAt)}.` : 'Announcement sent.');
@@ -86,7 +81,7 @@ export default function Announcements() {
       {flash && <InlineNotification kind="success" lowContrast title={flash} onClose={() => setFlash(undefined)} />}
       <TableContainer
         title="Announcements"
-        description="Messages to users about new features, changes and maintenance. New datasets and requests are notified automatically."
+        description="Messages to the members of this organisation only. New datasets, requests and organisations are announced automatically."
       >
         <div className="notif-toolbar">
           <Button size="md" renderIcon={Add} onClick={() => open()}>New announcement</Button>
@@ -94,7 +89,7 @@ export default function Announcements() {
         <Table aria-label="Announcements">
           <TableHead>
             <TableRow>
-              {['Title', 'Type', 'Audience', 'Send time', 'Status', ''].map((h, i) => <TableHeader key={i}>{h}</TableHeader>)}
+              {['Title', 'Type', 'Send time', 'Status', ''].map((h, i) => <TableHeader key={i}>{h}</TableHeader>)}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -104,7 +99,6 @@ export default function Announcements() {
                 <TableRow key={a.id}>
                   <TableCell>{a.title}</TableCell>
                   <TableCell>{a.type}</TableCell>
-                  <TableCell>{AUDIENCE_OPTIONS[a.audience].label}</TableCell>
                   <TableCell>{when(a.publishAt)}</TableCell>
                   <TableCell>
                     <span className="tag-row">
@@ -121,7 +115,7 @@ export default function Announcements() {
                 </TableRow>
               );
             })}
-            {!rows.length && <TableRow><TableCell colSpan={6}>No announcements yet.</TableCell></TableRow>}
+            {!rows.length && <TableRow><TableCell colSpan={5}>No announcements yet.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>
@@ -134,9 +128,6 @@ export default function Announcements() {
             <div className="form-grid">
               <Select id="an-type" labelText="Type" value={f.type} onChange={(e) => set('type', e.target.value as Announcement['type'])}>
                 {ANNOUNCEMENT_TYPES.map((t) => <SelectItem key={t} value={t} text={t} />)}
-              </Select>
-              <Select id="an-audience" labelText="Send to" value={f.audience} onChange={(e) => set('audience', e.target.value as AudienceOption)}>
-                {Object.entries(AUDIENCE_OPTIONS).map(([id, o]) => <SelectItem key={id} value={id} text={o.label} />)}
               </Select>
             </div>
             <TextInput id="an-title" labelText="Title" maxLength={120} value={f.title} onChange={(e) => set('title', e.target.value)}
@@ -177,7 +168,7 @@ export default function Announcements() {
         countdown={3}
         onCancel={() => setWithdrawing(null)}
         onConfirm={async () => {
-          await notificationRepository.withdrawAnnouncement(withdrawing!.id);
+          await notificationRepository.withdrawAnnouncement(organisationId, withdrawing!.id);
           setWithdrawing(null);
           setFlash('Announcement withdrawn.');
         }}

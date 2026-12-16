@@ -13,7 +13,7 @@ export default function ServiceEndpoints({ record, preview = false }: { record: 
           lowContrast
           hideCloseButton
           title={preview ? 'Will be provisioned on publish.' : 'Not live yet.'}
-          subtitle="These endpoints are created on the map server when a data steward approves the record. Users then choose the output format through the API."
+          subtitle="These endpoints are created on the map server when an administrator of the organisation approves the record. Users then choose the output format through the API."
         />
       )}
       {endpointsFor(record).map((e) => (

@@ -8,7 +8,7 @@ import { hasRole } from '../types/auth';
 import RequestList from '../components/RequestList';
 import { formatNumber } from '../lib/format';
 
-/** Data owner / steward inbox: review raw-data requests and move them through the pipeline. */
+/** Data owner inbox (superadmins see every organisation's): review raw-data requests and move them through the pipeline. */
 export default function DataRequests() {
   const { user } = useAuth();
   const [requests, setRequests] = useState<DataRequest[]>([]);
@@ -55,7 +55,7 @@ export default function DataRequests() {
       <div className="page-header">
         <h1>Data requests</h1>
         <p>
-          Requests for raw data from datasets {hasRole(user, 'steward') ? 'in Agric CoP' : `owned by ${user.organisation}`}.
+          Requests for raw data from datasets {hasRole(user, 'admin') ? 'in Agric CoP' : `owned by ${user.organisation}`}.
           Requesters are notified at each step; anything you write in a note is shared with them.
         </p>
       </div>

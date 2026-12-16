@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { CircleMarker, MapContainer, Polygon, Popup, Rectangle, TileLayer, Tooltip, useMap } from 'react-leaflet';
-import type { LatLngBoundsExpression } from 'leaflet';
+import { CircleMarker, GeoJSON, ImageOverlay, MapContainer, Pane, Polygon, Popup, Rectangle, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { circleMarker, type LatLngBoundsExpression } from 'leaflet';
 import { Link } from 'react-router-dom';
+import { useMapData, type MapData } from '../db/mapData';
 import type { BoundingBox, DatasetRecord } from '../types/iso19115';
 import { KENYA_BBOX, KENYA_OUTLINE } from '../lib/kenya';
 import { densityGrid } from '../lib/coverage';
@@ -71,11 +72,13 @@ export interface MapLayers {
   boundary: boolean;
   counties: boolean;
   display: DisplayMode;
+  /** Draw the stored data instead of its bounding box */
+  data: boolean;
   /** 0–1 fill opacity of dataset footprints */
   opacity: number;
 }
 
-export const DEFAULT_LAYERS: MapLayers = { basemap: 'streets', boundary: true, counties: true, display: 'auto', opacity: 0.12 };
+export const DEFAULT_LAYERS: MapLayers = { basemap: 'streets', boundary: true, counties: true, display: 'auto', data: true, opacity: 0.12 };
 
 export const BASEMAPS: Record<BasemapId, { label: string; attribution: string; url: (mode: ThemeMode) => string; invert: boolean } | null> = {
   streets: {
@@ -101,6 +104,45 @@ export const BASEMAPS: Record<BasemapId, { label: string; attribution: string; u
 
 export const resolveDisplay = (mode: DisplayMode, count: number): 'footprints' | 'density' =>
   mode === 'auto' ? (count > FOOTPRINT_LIMIT ? 'density' : 'footprints') : mode;
+
+/** Title, size and a link; what is shown when a dataset on the map is clicked */
+function DatasetPopup({ d, data }: { d: DatasetRecord; data?: MapData | null }) {
+  return (
+    <Popup>
+      <strong>{d.metadata.title}</strong>
+      <br />
+      {DATA_TYPE_LABEL[dataTypeOf(d)]} · {formatBytes(d.metadata.transferSize)} · {d.metadata.otherConstraints}
+      <br />
+      {PROTOCOLS_FOR[dataTypeOf(d)].map((p) => SERVICES[p].short).join(', ')}
+      {data?.kind === 'vector' && data.shown < data.total && (
+        <><br />Showing {formatNumber(data.shown)} of {formatNumber(data.total)} features</>
+      )}
+      {data?.kind === 'raster' && data.min !== undefined && data.max !== undefined && (
+        <><br />Values: {+data.min.toPrecision(3)} (dark) to {+data.max.toPrecision(3)} (bright)</>
+      )}
+      <br />
+      <Link to={`/datasets/${d.id}`}>View metadata</Link>
+    </Popup>
+  );
+}
+
+const dataBounds = ([w, s, e, n]: MapData['bounds']): LatLngBoundsExpression => [[s, w], [n, e]];
+
+function DatasetData({ d, data, color }: { d: DatasetRecord; data: MapData; color: string }) {
+  if (data.kind === 'raster') {
+    return (
+      <ImageOverlay url={data.url} bounds={dataBounds(data.bounds)} opacity={0.85} interactive pane="rasters" alt={d.metadata.title}>
+        <DatasetPopup d={d} data={data} />
+      </ImageOverlay>
+    );
+  }
+  const style = { color, weight: 2, fillOpacity: 0.3 };
+  return (
+    <GeoJSON key={color} data={data.geojson} style={style} pointToLayer={(_, latlng) => circleMarker(latlng, { ...style, radius: 4, weight: 1, fillOpacity: 0.7 })}>
+      <DatasetPopup d={d} data={data} />
+    </GeoJSON>
+  );
+}
 
 interface Props {
   datasets?: DatasetRecord[];
@@ -129,6 +171,9 @@ export default function ExtentMap({
       : fitTo === 'data' && datasets.length === 1
         ? toBounds(datasets[0].metadata.geographicExtent)
         : KENYA_BOUNDS;
+  const mapData = useMapData(datasets, L.data && display === 'footprints');
+  // Filled boxes would cover real data and catch its clicks
+  const outlinesOnly = [...mapData.values()].some(Boolean);
   const maxCount = Math.max(1, ...(counties ?? []).map((c) => c.datasets));
   const { mode } = useThemeMode();
   const colors = TYPE_COLORS[mode];
@@ -149,6 +194,8 @@ export default function ExtentMap({
           />
         )}
         <FitTo bounds={fit} />
+        {/* below the shapes, above the background */}
+        <Pane name="rasters" style={{ zIndex: 350 }} />
 
         {display === 'density' &&
           grid
@@ -164,22 +211,20 @@ export default function ExtentMap({
             ))}
 
         {display === 'footprints' &&
-          datasets.map((d) => (
-            <Rectangle
-              key={d.id}
-              bounds={toBounds(d.metadata.geographicExtent)}
-              pathOptions={{ color: colors[dataTypeOf(d)], weight: 1.5, fillOpacity: L.opacity }}
-            >
-              <Popup>
-                <strong>{d.metadata.title}</strong>
-                <br />
-                {DATA_TYPE_LABEL[dataTypeOf(d)]} · {formatBytes(d.metadata.transferSize)} ·{' '}
-                {PROTOCOLS_FOR[dataTypeOf(d)].map((p) => SERVICES[p].short).join(', ')}
-                <br />
-                <Link to={`/datasets/${d.id}`}>View metadata</Link>
-              </Popup>
-            </Rectangle>
-          ))}
+          datasets.map((d) => {
+            const data = mapData.get(d.id);
+            const color = colors[dataTypeOf(d)];
+            if (data) return <DatasetData key={d.id} d={d} data={data} color={color} />;
+            return (
+              <Rectangle
+                key={`${d.id}-${outlinesOnly}`}
+                bounds={toBounds(d.metadata.geographicExtent)}
+                pathOptions={{ color, weight: 1.5, fill: !outlinesOnly, fillOpacity: L.opacity, dashArray: '6 4' }}
+              >
+                <DatasetPopup d={d} />
+              </Rectangle>
+            );
+          })}
 
         {L.boundary && (
           <Polygon
@@ -190,8 +235,9 @@ export default function ExtentMap({
 
         {focus && (
           <Rectangle
+            key={`${focus.id}-${!!mapData.get(focus.id)}`}
             bounds={toBounds(focus.metadata.geographicExtent)}
-            pathOptions={{ color: '#ff832b', weight: 3, fillOpacity: 0.1, dashArray: undefined }}
+            pathOptions={{ color: '#ff832b', weight: 3, fill: !mapData.get(focus.id), fillOpacity: 0.1, dashArray: undefined }}
           >
             <Tooltip permanent direction="top">{focus.metadata.title}</Tooltip>
           </Rectangle>
@@ -255,6 +301,7 @@ export function TypeLegend() {
         <i style={{ border: '2px dashed currentColor', width: 16, height: 0 }} />
         Kenya boundary (generalised)
       </span>
+      <span>Dashed box: extent only, no file stored</span>
     </div>
   );
 }

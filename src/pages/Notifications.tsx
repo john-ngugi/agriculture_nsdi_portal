@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button, Dropdown, InlineNotification, Loading, Pagination, Tab, TabList, TabPanel, TabPanels, Tabs, Toggle } from '@carbon/react';
 import { useAuth } from '../auth';
-import { hasRole } from '../types/auth';
 import { CATEGORIES, KEEP_VIEWED_DAYS, type Category, type Preferences } from '../types/notifications';
 import { notificationRepository } from '../db/notifications';
 import { useNotifications } from '../db/useNotifications';
 import NotificationItem from '../components/NotificationItem';
-import Announcements from '../components/Announcements';
 
 const FILTERS = [
   { id: 'all', label: 'All messages' },
@@ -17,23 +15,20 @@ const FILTERS = [
 export default function Notifications() {
   const { user } = useAuth();
   if (!user) return null;
-  const canAnnounce = hasRole(user, 'admin');
   return (
     <>
       <div className="page-header">
         <h1>Notifications</h1>
-        <p>New datasets, changes to Agric CoP, and progress on your reviews and data requests. Viewed messages are kept here for {KEEP_VIEWED_DAYS} days.</p>
+        <p>New datasets, messages from your organisation, and progress on your reviews and data requests. Viewed messages are kept here for {KEEP_VIEWED_DAYS} days.</p>
       </div>
       <Tabs>
         <TabList aria-label="Notification sections">
           <Tab>Inbox</Tab>
           <Tab>Preferences</Tab>
-          {canAnnounce ? <Tab>Announcements</Tab> : null}
         </TabList>
         <TabPanels>
           <TabPanel><Inbox /></TabPanel>
           <TabPanel><PreferencesForm /></TabPanel>
-          {canAnnounce ? <TabPanel><Announcements /></TabPanel> : null}
         </TabPanels>
       </Tabs>
     </>
