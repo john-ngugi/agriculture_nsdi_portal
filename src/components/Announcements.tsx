@@ -44,7 +44,7 @@ export default function Announcements() {
 
   useEffect(() => {
     if (!user) return;
-    const load = () => setRows(notificationRepository.announcements(user));
+    const load = () => notificationRepository.announcements().then(setRows, () => {});
     load();
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
@@ -61,7 +61,7 @@ export default function Announcements() {
     setEditing({ id: a?.id });
   };
 
-  function submit(send: boolean) {
+  async function submit(send: boolean) {
     const e: Record<string, string> = {};
     if (!f.title.trim()) e.title = 'Enter a title.';
     if (send && !f.body.trim()) e.body = 'Write the message.';
@@ -70,8 +70,7 @@ export default function Announcements() {
     if (Object.keys(e).length) return;
     const publishAt = !send ? undefined : f.timing === 'later' ? new Date(f.sendAt).toISOString() : new Date().toISOString();
     try {
-      notificationRepository.saveAnnouncement(
-        user!,
+      await notificationRepository.saveAnnouncement(
         { type: f.type, title: f.title.trim(), body: f.body.trim(), link: f.link || undefined, audience: f.audience, important: f.important },
         { id: editing?.id, publishAt },
       );
@@ -177,8 +176,8 @@ export default function Announcements() {
         cancelLabel="No, keep it"
         countdown={3}
         onCancel={() => setWithdrawing(null)}
-        onConfirm={() => {
-          notificationRepository.withdrawAnnouncement(user, withdrawing!.id);
+        onConfirm={async () => {
+          await notificationRepository.withdrawAnnouncement(withdrawing!.id);
           setWithdrawing(null);
           setFlash('Announcement withdrawn.');
         }}

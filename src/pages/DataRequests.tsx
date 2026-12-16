@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, InlineNotification, TextArea } from '@carbon/react';
+import { Button, FileUploader, InlineNotification, TextArea } from '@carbon/react';
 import { Checkmark, Close, Delivery, Help, Play } from '@carbon/icons-react';
 import { useAuth } from '../auth';
 import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
@@ -14,9 +14,11 @@ export default function DataRequests() {
   const [requests, setRequests] = useState<DataRequest[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [extracts, setExtracts] = useState<Record<string, File | undefined>>({});
+  const [busy, setBusy] = useState<string>();
   const [flash, setFlash] = useState<string>();
 
-  const load = useCallback(() => user && requestRepository.inbox(user).then(setRequests), [user]);
+  const load = useCallback(() => user && requestRepository.inbox().then(setRequests, () => {}), [user]);
   useEffect(() => {
     load();
     window.addEventListener(REQUESTS_CHANGED, load);
@@ -27,12 +29,16 @@ export default function DataRequests() {
 
   async function act(r: DataRequest, to: RequestStatus, message: string) {
     setErrors((e) => ({ ...e, [r.id]: '' }));
+    setBusy(r.id);
     try {
-      await requestRepository.transition(r.id, to, user!, notes[r.id]);
+      if (to === 'fulfilled') await requestRepository.deliver(r.id, notes[r.id], extracts[r.id]);
+      else await requestRepository.transition(r.id, to, notes[r.id]);
       setNotes((n) => ({ ...n, [r.id]: '' }));
       setFlash(`${r.reference}: ${message}`);
     } catch (e) {
       setErrors((x) => ({ ...x, [r.id]: e instanceof Error ? e.message : 'Something went wrong.' }));
+    } finally {
+      setBusy(undefined);
     }
   }
 
@@ -93,6 +99,24 @@ export default function DataRequests() {
                 />
               )}
               {r.status === 'approved' && (
+                <FileUploader
+                  labelTitle={r.area.scope === 'all' ? 'Data file (optional)' : 'Data file'}
+                  labelDescription={r.area.scope === 'all'
+                    ? 'Leave empty to send the file that was uploaded with this dataset, or attach a converted copy. Zip several files together.'
+                    : `Attach the extract for ${r.area.counties.join(', ')}. The full dataset is not sent, because only part of it was requested.`}
+                  buttonLabel="Choose file"
+                  buttonKind="tertiary"
+                  size="md"
+                  filenameStatus="edit"
+                  iconDescription="Remove file"
+                  onChange={(e) => {
+                    const file = (e.target as HTMLInputElement).files?.[0];
+                    setExtracts((x) => ({ ...x, [r.id]: file }));
+                  }}
+                  onDelete={() => setExtracts((x) => ({ ...x, [r.id]: undefined }))}
+                />
+              )}
+              {r.status === 'approved' && (
                 <TextArea
                   id={`note-${r.id}`}
                   labelText="Delivery note (optional)"
@@ -105,27 +129,27 @@ export default function DataRequests() {
               {errors[r.id] && <InlineNotification kind="error" lowContrast hideCloseButton title={errors[r.id]} />}
               <div className="req-detail__actions">
                 {r.status === 'submitted' && (
-                  <Button kind="secondary" size="md" renderIcon={Play} onClick={() => act(r, 'inReview', 'marked as in review.')}>
+                  <Button kind="secondary" size="md" renderIcon={Play} disabled={busy === r.id} onClick={() => act(r, 'inReview', 'marked as in review.')}>
                     Start review
                   </Button>
                 )}
                 {(r.status === 'submitted' || r.status === 'inReview') && (
                   <>
-                    <Button kind="tertiary" size="md" renderIcon={Help} onClick={() => act(r, 'moreInfo', 'question sent to the requester.')}>
+                    <Button kind="tertiary" size="md" renderIcon={Help} disabled={busy === r.id} onClick={() => act(r, 'moreInfo', 'question sent to the requester.')}>
                       Ask for more info
                     </Button>
-                    <Button kind="primary" size="md" renderIcon={Checkmark} onClick={() => act(r, 'approved', 'approved.')}>
+                    <Button kind="primary" size="md" renderIcon={Checkmark} disabled={busy === r.id} onClick={() => act(r, 'approved', 'approved.')}>
                       Approve
                     </Button>
                   </>
                 )}
                 {r.status === 'approved' && (
-                  <Button kind="primary" size="md" renderIcon={Delivery} onClick={() => act(r, 'fulfilled', 'data delivered; download link sent.')}>
-                    Mark data as delivered
+                  <Button kind="primary" size="md" renderIcon={Delivery} disabled={busy === r.id} onClick={() => act(r, 'fulfilled', 'data delivered; download link sent.')}>
+                    {busy === r.id ? 'Sending…' : 'Deliver data'}
                   </Button>
                 )}
                 {r.status !== 'approved' && (
-                  <Button kind="danger--ghost" size="md" renderIcon={Close} onClick={() => act(r, 'rejected', 'declined.')}>
+                  <Button kind="danger--ghost" size="md" renderIcon={Close} disabled={busy === r.id} onClick={() => act(r, 'rejected', 'declined.')}>
                     Decline
                   </Button>
                 )}

@@ -52,6 +52,7 @@ function Profile() {
     name: user!.name, organisation: user!.organisation, position: user!.position ?? '', phone: user!.phone ?? '',
   });
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setSaved(false);
@@ -68,12 +69,16 @@ function Profile() {
         </p>
       </div>
       {saved && <InlineNotification kind="success" lowContrast title="Profile saved." onClose={() => setSaved(false)} />}
+      {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
       <div className="form-grid">
         <TextInput id="p-name" labelText="Full name" value={form.name} onChange={set('name')}
           invalid={!form.name.trim()} invalidText="Name is required." />
         <TextInput id="p-email" labelText="Email" value={user!.email} readOnly helperText="Contact an administrator to change your email." />
         <TextInput id="p-org" labelText="Organisation" value={form.organisation} onChange={set('organisation')}
-          invalid={!form.organisation.trim()} invalidText="Organisation is required." />
+          invalid={!form.organisation.trim()} invalidText="Organisation is required."
+          helperText={user!.organisationVerified
+            ? 'Confirmed by an administrator. Changing it needs a new confirmation.'
+            : "Not confirmed yet. An administrator must confirm it before you can manage your organisation's datasets and requests."} />
         <TextInput id="p-pos" labelText="Position" value={form.position} onChange={set('position')} />
         <TextInput id="p-phone" labelText="Phone" type="tel" value={form.phone} onChange={set('phone')} />
         <TextInput id="p-role" labelText="Role" value={ROLE_INFO[user!.role].label} readOnly helperText={ROLE_INFO[user!.role].description} />
@@ -83,12 +88,18 @@ function Profile() {
           disabled={invalid || busy}
           onClick={async () => {
             setBusy(true);
-            setUser(await authRepository.updateProfile(user!.id, {
-              name: form.name.trim(), organisation: form.organisation.trim(),
-              position: form.position.trim() || undefined, phone: form.phone.trim() || undefined,
-            }));
-            setBusy(false);
-            setSaved(true);
+            setError(undefined);
+            try {
+              setUser(await authRepository.updateProfile({
+                name: form.name.trim(), organisation: form.organisation.trim(),
+                position: form.position.trim() || undefined, phone: form.phone.trim() || undefined,
+              }));
+              setSaved(true);
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Could not save the profile.');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           Save profile
@@ -99,7 +110,6 @@ function Profile() {
 }
 
 function Security() {
-  const { user } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -128,7 +138,7 @@ function Security() {
           onClick={async () => {
             setBusy(true);
             try {
-              await authRepository.changePassword(user!.id, current, next);
+              await authRepository.changePassword(current, next);
               setMsg({ kind: 'success', text: 'Password changed.' });
               setCurrent(''); setNext(''); setConfirm('');
             } catch (e) {
@@ -161,9 +171,10 @@ function ApiKeys() {
   const [expiry, setExpiry] = useState(90);
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
+  const [error, setError] = useState<string>();
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
 
-  const load = useCallback(() => authRepository.listKeys(user!.id).then(setKeys), [user]);
+  const load = useCallback(() => authRepository.listKeys().then(setKeys, (e: Error) => setError(e.message)), []);
   useEffect(() => {
     load();
   }, [load]);
@@ -174,12 +185,18 @@ function ApiKeys() {
   async function create() {
     if (!name.trim() || !scopes.length) return;
     setBusy(true);
-    const { key, secret } = await authRepository.createKey(user!.id, name, scopes, expiry || undefined);
-    setBusy(false);
-    setCreateOpen(false);
-    setSecret({ name: key.name, value: secret });
-    setName('');
-    load();
+    setError(undefined);
+    try {
+      const { key, secret } = await authRepository.createKey(name.trim(), scopes, expiry || undefined);
+      setSecret({ name: key.name, value: secret });
+      setName('');
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the key.');
+    } finally {
+      setBusy(false);
+      setCreateOpen(false);
+    }
   }
 
   const headers = [
@@ -200,8 +217,9 @@ function ApiKeys() {
         lowContrast
         hideCloseButton
         title="API keys authenticate scripts, GIS clients and applications."
-        subtitle="Send the key in the X-API-Key header (or as ?apikey= for clients that can't set headers). Keys are shown once — store them in a password manager or secrets vault."
+        subtitle="Send the key in the X-API-Key header. Keys are shown once — store them in a password manager or secrets vault."
       />
+      {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
       <DataTable rows={keys.map((k) => ({ id: k.id, name: k.name }))} headers={headers}>
         {({ rows, headers, getTableProps, getHeaderProps, getRowProps, getTableContainerProps }) => (
           <TableContainer title="Your API keys" description={`${keys.filter((k) => keyStatus(k) === 'active').length} active`} {...getTableContainerProps()}>
@@ -319,7 +337,7 @@ function ApiKeys() {
         secondaryButtonText="Cancel"
         onRequestClose={() => setRevoking(null)}
         onRequestSubmit={async () => {
-          await authRepository.revokeKey(user!.id, revoking!.id);
+          await authRepository.revokeKey(revoking!.id).catch((e: Error) => setError(e.message));
           setRevoking(null);
           load();
         }}

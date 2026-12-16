@@ -7,6 +7,7 @@ import {
 import {
   Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Notification, Reset, Task, UserAvatar, UserProfile,
 } from '@carbon/icons-react';
+import { fetchConfig } from '../db/http';
 import { datasetRepository } from '../db/repository';
 import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
 import { notificationRepository } from '../db/notifications';
@@ -32,6 +33,7 @@ export default function AppShell() {
   const [bellOpen, setBellOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [pendingRequests, setPendingRequests] = useState(0);
+  const [demoMode, setDemoMode] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { mode, toggle } = useThemeMode();
@@ -40,10 +42,16 @@ export default function AppShell() {
   const zone = `cds--${CARBON_THEME[mode]}`;
   const { items: notifications, unread } = useNotifications();
 
+  // Sample data tools exist only while the server runs in demo mode
+  useEffect(() => {
+    fetchConfig().then((c) => setDemoMode(c.demoMode), () => {});
+  }, [user]);
+  const demoTools = demoMode && hasRole(user, 'admin');
+
   // Requests needing the data owner's attention (shown next to "Data requests")
   useEffect(() => {
     if (!hasRole(user, 'publisher')) return setPendingRequests(0);
-    const load = () => requestRepository.openCount(user!).then(setPendingRequests);
+    const load = () => requestRepository.openCount().then(setPendingRequests, () => {});
     load();
     window.addEventListener(REQUESTS_CHANGED, load);
     return () => window.removeEventListener(REQUESTS_CHANGED, load);
@@ -73,20 +81,20 @@ export default function AppShell() {
           CoP
         </HeaderName>
         <HeaderGlobalBar>
-          {hasRole(user, 'admin') && (
+          {demoTools && (
             <HeaderGlobalAction
               aria-label="Load 1,000 synthetic records (stress test)"
               tooltipAlignment="end"
               onClick={async () => {
                 if (confirm('Add 1,000 synthetic test records to the demo database? Use "Reset demo database" to remove them.')) {
-                  await datasetRepository.loadSynthetic?.(1000);
+                  await datasetRepository.loadSynthetic(1000).catch((e: Error) => alert(e.message));
                 }
               }}
             >
               <Chemistry size={20} />
             </HeaderGlobalAction>
           )}
-          {hasRole(user, 'admin') && (
+          {demoTools && (
             <HeaderGlobalAction
               aria-label="Reset demo database"
               tooltipAlignment="end"
@@ -146,7 +154,7 @@ export default function AppShell() {
             <div className="bell-panel__head">
               <strong>Notifications</strong>
               <Button kind="ghost" size="sm" disabled={!unread}
-                onClick={() => notificationRepository.setRead(user.id, notifications.filter((n) => !n.read).map((n) => n.id), true)}>
+                onClick={() => notificationRepository.setRead(notifications.filter((n) => !n.read).map((n) => n.id), true).catch(() => {})}>
                 Mark all as read
               </Button>
             </div>
@@ -210,7 +218,7 @@ export default function AppShell() {
           </SideNavItems>
         </SideNav>
       </Header>
-      {hasRole(user, 'admin') && (
+      {demoTools && (
         <Theme theme={mode === 'dark' ? 'g100' : 'white'}>
           <DangerConfirmModal
             open={resetOpen}
@@ -218,7 +226,7 @@ export default function AppShell() {
             heading="Reset the demo database?"
             consequences={[
               <>Every dataset record is replaced with the 12 original sample records.</>,
-              <>All uploads, review decisions and the synthetic stress-test records are deleted.</>,
+              <>All uploads and their files, review decisions and the synthetic stress-test records are deleted.</>,
               <>User accounts and API keys are not affected.</>,
             ]}
             confirmLabel="Yes, reset database"

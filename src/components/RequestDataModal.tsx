@@ -93,15 +93,7 @@ export default function RequestDataModal({ open, record, onClose }: Props) {
     try {
       const req = await requestRepository.create({
         datasetId: record.id,
-        datasetTitle: m.title,
-        custodian: {
-          organisation: m.pointOfContact.organisationName,
-          name: m.pointOfContact.individualName,
-          email: m.pointOfContact.email,
-        },
-        ownerId: record.ownerId,
         requester: {
-          userId: user!.id, name: user!.name, email: user!.email,
           organisation: f.organisation.trim(), position: f.position.trim() || undefined, phone: f.phone.trim() || undefined,
         },
         purposeCategory: f.purposeCategory,

@@ -16,7 +16,7 @@ export default function MyRequests() {
   const [error, setError] = useState<string>();
   const [withdrawing, setWithdrawing] = useState<DataRequest | null>(null);
 
-  const load = useCallback(() => user && requestRepository.mine(user.id).then(setRequests), [user]);
+  const load = useCallback(() => user && requestRepository.mine().then(setRequests, () => {}), [user]);
   useEffect(() => {
     load();
     window.addEventListener(REQUESTS_CHANGED, load);
@@ -28,7 +28,7 @@ export default function MyRequests() {
   async function act(r: DataRequest, to: 'inReview' | 'withdrawn', note?: string) {
     setError(undefined);
     try {
-      await requestRepository.transition(r.id, to, user!, note);
+      await requestRepository.transition(r.id, to, note);
       setReplies((x) => ({ ...x, [r.id]: '' }));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');

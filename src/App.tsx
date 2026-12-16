@@ -1,4 +1,5 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import ApiStatus from './components/ApiStatus';
 import AppShell from './components/AppShell';
 import Dashboard from './pages/Dashboard';
 import Upload from './pages/Upload';
@@ -17,6 +18,7 @@ function ShellLayout() {
     <>
       <AppShell />
       <main className="app-content" id="main-content">
+        <ApiStatus />
         <Outlet />
       </main>
     </>

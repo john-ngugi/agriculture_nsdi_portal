@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Button, Dropdown, Pagination, Tab, TabList, TabPanel, TabPanels, Tabs, Toggle } from '@carbon/react';
+import { useEffect, useState } from 'react';
+import { Button, Dropdown, InlineNotification, Loading, Pagination, Tab, TabList, TabPanel, TabPanels, Tabs, Toggle } from '@carbon/react';
 import { useAuth } from '../auth';
-import { hasRole, type User } from '../types/auth';
-import { CATEGORIES, KEEP_VIEWED_DAYS, type Category } from '../types/notifications';
+import { hasRole } from '../types/auth';
+import { CATEGORIES, KEEP_VIEWED_DAYS, type Category, type Preferences } from '../types/notifications';
 import { notificationRepository } from '../db/notifications';
 import { useNotifications } from '../db/useNotifications';
 import NotificationItem from '../components/NotificationItem';
@@ -31,8 +31,8 @@ export default function Notifications() {
           {canAnnounce ? <Tab>Announcements</Tab> : null}
         </TabList>
         <TabPanels>
-          <TabPanel><Inbox user={user} /></TabPanel>
-          <TabPanel><PreferencesForm user={user} /></TabPanel>
+          <TabPanel><Inbox /></TabPanel>
+          <TabPanel><PreferencesForm /></TabPanel>
           {canAnnounce ? <TabPanel><Announcements /></TabPanel> : null}
         </TabPanels>
       </Tabs>
@@ -40,7 +40,7 @@ export default function Notifications() {
   );
 }
 
-function Inbox({ user }: { user: User }) {
+function Inbox() {
   const { items, unread } = useNotifications();
   const [filter, setFilter] = useState(FILTERS[0]);
   const [page, setPage] = useState(1);
@@ -55,7 +55,7 @@ function Inbox({ user }: { user: User }) {
           selectedItem={filter} onChange={({ selectedItem }) => { setFilter(selectedItem ?? FILTERS[0]); setPage(1); }} />
         <span className="notif-toolbar__count" aria-live="polite">{unread} unread</span>
         <Button kind="ghost" size="md" disabled={!unread}
-          onClick={() => notificationRepository.setRead(user.id, items.filter((n) => !n.read).map((n) => n.id), true)}>
+          onClick={() => notificationRepository.setRead(items.filter((n) => !n.read).map((n) => n.id), true).catch(() => {})}>
           Mark all as read
         </Button>
       </div>
@@ -76,21 +76,31 @@ function Inbox({ user }: { user: User }) {
   );
 }
 
-function PreferencesForm({ user }: { user: User }) {
-  const [prefs, setPrefs] = useState(() => notificationRepository.preferences(user.id));
+function PreferencesForm() {
+  const [prefs, setPrefs] = useState<Preferences>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    notificationRepository.preferences().then(setPrefs, (e: Error) => setError(e.message));
+  }, []);
+  if (!prefs) return error ? <InlineNotification kind="error" lowContrast hideCloseButton title={error} /> : <Loading withOverlay={false} />;
   return (
     <div className="form-panel">
       <div>
         <h2 className="section-title">What you're notified about</h2>
         <p className="section-desc">Changes are saved straight away. Announcements marked important are always delivered.</p>
       </div>
+      {error && <InlineNotification kind="error" lowContrast hideCloseButton title={error} />}
       {(Object.keys(CATEGORIES) as Category[]).map((c) => (
         <div key={c}>
           <Toggle id={`pref-${c}`} labelText={CATEGORIES[c].label} labelA="Off" labelB="On" toggled={prefs[c]}
             onToggle={(on) => {
               const next = { ...prefs, [c]: on };
               setPrefs(next);
-              notificationRepository.setPreferences(user.id, next);
+              setError(undefined);
+              notificationRepository.setPreferences(next).catch((e: Error) => {
+                setPrefs(prefs); // not saved: show the real setting again
+                setError(e.message);
+              });
             }} />
           <p className="iso-ref">{CATEGORIES[c].description}</p>
         </div>

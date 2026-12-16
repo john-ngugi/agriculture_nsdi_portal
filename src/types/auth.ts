@@ -17,17 +17,13 @@ export interface User {
   email: string;
   name: string;
   organisation: string;
+  /** An administrator confirmed this person belongs to the organisation; needed to act for it as data owner */
+  organisationVerified: boolean;
   position?: string;
   phone?: string;
   role: Role;
   createdAt: string;
   lastLoginAt?: string;
-}
-
-/** Stored user row — never leaves the repository */
-export interface UserRow extends User {
-  passwordSalt: string;
-  passwordHash: string;
 }
 
 export const API_SCOPES = [
@@ -44,8 +40,6 @@ export interface ApiKey {
   name: string;
   /** First characters of the key, shown so users can recognise it */
   prefix: string;
-  /** SHA-256 of the full key — the key itself is shown once and never stored */
-  hash: string;
   scopes: ApiScope[];
   createdAt: string;
   expiresAt?: string;

@@ -6,11 +6,25 @@ Upload portal for national geospatial datasets with **ISO 19115:2003** metadata
 
 ## Run
 
+Needs Node.js, Python 3.11+ and PostgreSQL with PostGIS installed.
+
 ```powershell
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # type-check + production build
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe backend\manage.py dev     # database + API + web app, http://localhost:5173
+npm run build                                          # type-check + production build
 ```
+
+The first run creates a private database in `backend/.pgdata` (port 5440) and writes its generated password to
+`backend/.env`; other databases on the computer are not touched. To use another PostgreSQL server, create
+`backend/.env` from `backend/.env.example` first. API docs: http://localhost:5173/api/docs.
+
+Tests: `pip install -r backend\requirements-dev.txt`, `python backend\manage.py start-db`, then `python -m pytest backend`.
+
+**Before other people can reach it:** set `DEMO_MODE=false` with a new, empty database (the demo passwords are in this
+repository), add an administrator with `python backend\manage.py create-admin`, serve over HTTPS and set
+`COOKIE_SECURE=true`. There are no database migrations yet: `manage.py` creates missing tables but doesn't alter existing ones.
 
 ## What's in the draft
 
@@ -75,7 +89,8 @@ preference and is remembered per browser.
 
 ## Accounts, roles and API keys
 
-Browsing (dashboard, catalogue, coverage map, dataset pages) is public. Signing in is required to
+Browsing published datasets (dashboard, catalogue, coverage map, dataset pages) is public; drafts and
+submissions are visible only to their data owner, stewards and administrators. Signing in is required to
 upload and to manage your account.
 
 | Role | Can |
@@ -85,15 +100,18 @@ upload and to manage your account.
 | Data steward (`steward`) | + approve / reject submissions |
 | Administrator (`admin`) | + delete any record, reset the demo database |
 
-Demo accounts for each role (development only) are in `src/db/users.seed.ts`.
+Demo accounts for each role (demo mode only) are in `backend/app/seed_data/users.json`.
+
+**Organisations:** people type their own organisation when they register. It gives no access to that
+organisation's drafts or data requests until an administrator confirms it; changing it needs a new confirmation.
+There is no page for this yet: use `GET /api/users` and `PATCH /api/users/{id}` in the API docs, which also change roles.
 
 **API keys** (Account → API keys): named, scoped (`catalogue:read`, `services:read`,
 `datasets:write`), optional expiry, revocable. The full key is shown once; only a SHA-256 hash and
-a short prefix are stored. Clients send it as `X-API-Key` (or `?apikey=`).
+a short prefix are stored. Clients send it as `X-API-Key`.
 
-> The mock auth hashes passwords in the browser with salted SHA-256 so the flows are realistic.
-> The real backend must use Argon2id/bcrypt, HTTP-only session cookies (or OIDC, e.g. Keycloak),
-> and validate API keys at the gateway in front of GeoServer / pygeoapi.
+> Passwords are hashed with Argon2id and sessions are HTTP-only cookies. API keys work for the catalogue API;
+> the gateway in front of GeoServer / pygeoapi must still check them for the OGC services.
 
 ## Messages and notifications
 
@@ -116,8 +134,7 @@ Once viewed, any message leaves the bell panel and the unread counts, and stays 
 for 30 days. Unread messages stay until they are viewed. Users can mute each category
 under *Preferences*; announcements marked important are always delivered.
 
-Events are raised in the stores (`db/repository.ts`, `db/requests.ts`), rules live in `db/notifications.ts`.
-This is in-app only and filtered in the browser: the backend must send email and enforce audiences.
+Events and audience rules live in `backend/app/notify.py` and are checked on the server. In-app only: no email yet.
 
 ## Raw data requests
 
@@ -131,11 +148,11 @@ Pipeline: **Submitted → Owner review → Decision → Data delivered**
 | Who | Where | Can |
 |---|---|---|
 | Requester | Account → *Data requests* | Track progress and history, reply when more info is asked, withdraw |
-| Data owner (uploader or same organisation as the custodian) | *Data requests* in the side menu (badge = needing action) | Start review, ask for more info, approve (with conditions), decline (note required), mark delivered (30-day download link) |
+| Data owner (uploader or same organisation as the custodian) | *Data requests* in the side menu (badge = needing action) | Start review, ask for more info, approve (with conditions), decline (note required), deliver the data (30-day download for the requester) |
 | Steward / admin | *Data requests* | Same as owner, for all datasets |
 
-Only one open request per user per dataset. Requests are kept in the mock store (`src/db/requests.ts`);
-in production, add email notifications at each step and real signed download links.
+Only one open request per user per dataset. Delivery sends the stored upload, or a file the owner attaches; when only
+some counties were requested, attaching the extract is required. Nobody can decide on their own request.
 
 ## Coverage map layer control (built for large catalogues)
 
@@ -154,33 +171,33 @@ header (flask icon) to try the UI at scale; *Reset demo database* removes them.
 ```
 src/
   types/iso19115.ts      ISO 19115 model + code lists (MD_TopicCategoryCode, CI_RoleCode, ...)
-  db/repository.ts       DatasetRepository interface + fictitious localStorage implementation
-  db/seed.ts             12 fictitious sample datasets
+  db/http.ts             Calls to the API
+  db/repository.ts       DatasetRepository interface + API implementation
   lib/extract/           Format harvesters (geotiff, sql.js, fflate, proj4)
   lib/services.ts        Raster/vector → OGC service endpoints (WMS, WCS, WFS, OGC API – Features)
   lib/iso19139.ts        ISO 19139 XML encoder
   theme.tsx              Light/dark mode provider
   auth.tsx               Auth context + <RequireAuth role=…> route guard
-  db/auth.ts             Mock users / sessions / API keys (localStorage)
-  db/users.seed.ts       Demo accounts per role
+  db/auth.ts             Accounts / sessions / API keys
   lib/coverage.ts        Kenya coverage % and county coverage
   lib/kenya.ts           Generalised Kenya outline + approximate county centroids
   pages/, components/    Carbon UI
-backend/requirements.txt Planned FastAPI/PostGIS stack for the .venv
+backend/
+  manage.py              Database setup, dev server, create-admin
+  app/models.py          Tables
+  app/security.py        Passwords, sessions, API keys, roles
+  app/routes_*.py        Accounts, datasets, data requests, notifications
+  app/storage.py         Uploaded files and their checks (in backend/storage)
+  app/seed_data/         Sample datasets and demo accounts
+  tests/                 API tests
 ```
-
-## Swapping in the real database
-
-All pages talk to `DatasetRepository` (`src/db/repository.ts`). Implement the same interface
-against your API (e.g. `HttpDatasetRepository` calling FastAPI + PostGIS) and change the
-exported `datasetRepository`. The `DatasetMetadata` fields use ISO element names so they map
-directly onto tables / XML.
 
 ## Known limitations (draft)
 
-- Mock DB stores metadata only, in the browser's localStorage; files are not kept. Use the
-  reset button in the header to restore seed data.
+- Map services (WMS, WCS, WFS, OGC APIs) and raster processing are not running: endpoint addresses are placeholders
+  and the service status is simulated until the two `VITE_OGC_*` addresses are set. Uploaded files are stored but not
+  loaded into GeoServer or PostGIS feature tables.
+- The 12 sample datasets have metadata only, no files.
 - Kenya outline is generalised (~1:110m) and county coverage uses approximate centroids — replace
   with authoritative boundaries.
 - GeoPackages over 600 MB are not inspected in the browser (enter the extent manually).
-- Python `.venv` is created but empty; `backend/requirements.txt` lists the planned stack.
