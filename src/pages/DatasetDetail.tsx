@@ -10,7 +10,7 @@ import { requestRepository, REQUESTS_CHANGED } from '../db/requests';
 import type { DataRequest } from '../types/requests';
 import DangerConfirmModal from '../components/DangerConfirmModal';
 import { datasetRepository } from '../db/repository';
-import type { DatasetRecord, ResponsibleParty } from '../types/iso19115';
+import type { DatasetRecord, PublicationStatus, ResponsibleParty } from '../types/iso19115';
 import { TOPIC_CATEGORIES } from '../types/iso19115';
 import { downloadXml, toIso19139 } from '../lib/iso19139';
 import { bboxAreaKm2, countiesInExtent } from '../lib/coverage';
@@ -52,18 +52,19 @@ export default function DatasetDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [openRequest, setOpenRequest] = useState<DataRequest | undefined>();
+  const [error, setError] = useState<string>();
 
   // Does the signed-in user already have an open request for this dataset?
   useEffect(() => {
     if (!user || !id) return setOpenRequest(undefined);
-    const check = () => requestRepository.openFor(user.id, id).then(setOpenRequest);
+    const check = () => requestRepository.openFor(id).then(setOpenRequest, () => {});
     check();
     window.addEventListener(REQUESTS_CHANGED, check);
     return () => window.removeEventListener(REQUESTS_CHANGED, check);
   }, [user, id]);
 
   useEffect(() => {
-    const load = () => datasetRepository.get(id!).then((r) => setRec(r ?? null));
+    const load = () => datasetRepository.get(id!).then((r) => setRec(r ?? null), () => {}); // ApiStatus reports failures
     load();
     window.addEventListener('kadh:db-changed', load);
     return () => window.removeEventListener('kadh:db-changed', load);
@@ -81,7 +82,11 @@ export default function DatasetDetail() {
   const canSubmit = isOwner || canReview;
   const canDelete = hasRole(user, 'admin') || (isOwner && rec.publication !== 'published');
   // Data owners (uploader or custodian organisation) don't request their own data
-  const isDataOwner = isOwner || (!!user && user.organisation === m.pointOfContact.organisationName);
+  const isDataOwner = isOwner || (!!user?.organisationVerified && user.organisation === m.pointOfContact.organisationName);
+  const setStatus = (status: PublicationStatus) => {
+    setError(undefined);
+    datasetRepository.updateStatus(rec.id, status).catch((e: Error) => setError(e.message));
+  };
   const canRequest = rec.publication === 'published' && !isDataOwner;
 
   return (
@@ -103,16 +108,16 @@ export default function DatasetDetail() {
           <ButtonSet>
             {rec.publication === 'pendingReview' && canReview && (
               <>
-                <Button kind="secondary" renderIcon={Close} onClick={() => datasetRepository.updateStatus(rec.id, 'rejected', user!)}>
+                <Button kind="secondary" renderIcon={Close} onClick={() => setStatus('rejected')}>
                   Reject
                 </Button>
-                <Button kind="primary" renderIcon={Checkmark} onClick={() => datasetRepository.updateStatus(rec.id, 'published', user!)}>
+                <Button kind="primary" renderIcon={Checkmark} onClick={() => setStatus('published')}>
                   Approve &amp; publish
                 </Button>
               </>
             )}
             {(rec.publication === 'draft' || rec.publication === 'rejected') && canSubmit && (
-              <Button kind="primary" onClick={() => datasetRepository.updateStatus(rec.id, 'pendingReview', user!)}>
+              <Button kind="primary" onClick={() => setStatus('pendingReview')}>
                 Submit for review
               </Button>
             )}
@@ -138,6 +143,8 @@ export default function DatasetDetail() {
           {canRequest && <RequestDataModal open={requestOpen} record={rec} onClose={() => setRequestOpen(false)} />}
         </div>
       </div>
+
+      {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
 
       <Tabs>
         <TabList aria-label="Dataset sections">
@@ -236,7 +243,7 @@ export default function DatasetDetail() {
               countdown={5}
               onCancel={() => setDeleteOpen(false)}
               onConfirm={async () => {
-                await datasetRepository.remove(rec.id, user!);
+                await datasetRepository.remove(rec.id);
                 setDeleteOpen(false);
                 navigate('/catalogue', { state: { deleted: m.title } });
               }}

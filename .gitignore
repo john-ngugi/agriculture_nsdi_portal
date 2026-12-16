@@ -34,3 +34,11 @@ __pycache__/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Local launcher script
+/start-webapp.bat
+
+# Backend: private database, uploaded files
+backend/.pgdata/
+backend/storage/
+.pytest_cache/

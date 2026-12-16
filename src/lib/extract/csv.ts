@@ -3,8 +3,7 @@
  * northing) columns and which other columns to keep; kept columns become
  * feature attributes, described in the record's attribute schema.
  *
- * In production the same mapping is sent to the server, which loads the rows
- * into a PostGIS point table and publishes it via WFS / OGC API – Features.
+ * Only the coordinate and kept columns are uploaded (see keptColumnsFile).
  */
 import Papa from 'papaparse';
 import type { BoundingBox } from '../../types/iso19115';
@@ -173,6 +172,30 @@ export function analyseCsv(t: CsvTable, m: CsvMapping): CsvAnalysis {
     valid, invalid, outsideKenya: outside, bbox, sample, attributes, invalidRows,
     swapSuspected: geographic && latOver90 > t.rows.length / 2,
   };
+}
+
+/**
+ * The table as it is uploaded: coordinates plus the kept columns. Columns the user left out
+ * (phone numbers, names…) never leave the browser.
+ */
+export async function keptColumnsFile(file: File, t: CsvTable, m: CsvMapping): Promise<File> {
+  const columns = [m.lat, m.lon, ...m.keep];
+  const line = (row: Record<string, string>) => columns.map((c) => row[c] ?? '');
+  const parts: string[] = [Papa.unparse([columns])];
+  if (!t.truncated) {
+    parts.push(Papa.unparse(t.rows.map(line)));
+  } else {
+    // Only the first rows are in memory; go through the whole file again
+    await new Promise<void>((resolve, reject) => {
+      Papa.parse<Record<string, string>>(file, {
+        header: true, skipEmptyLines: 'greedy', transformHeader: (h) => h.trim(),
+        chunk: (res) => { if (res.data.length) parts.push(Papa.unparse(res.data.map(line))); },
+        complete: () => resolve(),
+        error: (err) => reject(new Error(`Could not read CSV: ${err.message}`)),
+      });
+    });
+  }
+  return new File([parts.join('\r\n'), '\r\n'], file.name.replace(/\.[^.]+$/, '') + '.csv', { type: 'text/csv' });
 }
 
 export function csvExtractResult(file: File, t: CsvTable, m: CsvMapping, a: CsvAnalysis): ExtractResult {

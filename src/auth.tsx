@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Navigate, useLocation } from 'react-router-dom';
 import { InlineNotification, Loading } from '@carbon/react';
 import { authRepository } from './db/auth';
+import { API_STATUS } from './db/http';
+import { DATASETS_CHANGED } from './db/repository';
 import { hasRole, ROLE_INFO, type Role, type User } from './types/auth';
 
 interface AuthCtx {
@@ -19,11 +21,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    authRepository.currentUser().then((u) => {
-      setUser(u);
-      setLoading(false);
-    });
+    const load = () => authRepository.currentUser().then(setUser, () => {}).finally(() => setLoading(false));
+    load();
+    const onStatus = (e: Event) => {
+      if ((e as CustomEvent<boolean>).detail) load(); // the API is back: the session may have changed meanwhile
+    };
+    window.addEventListener(API_STATUS, onStatus);
+    return () => window.removeEventListener(API_STATUS, onStatus);
   }, []);
+
+  // Which unpublished datasets are visible depends on who is signed in
+  const userId = user?.id;
+  useEffect(() => {
+    window.dispatchEvent(new Event(DATASETS_CHANGED));
+  }, [userId]);
 
   const login = useCallback(async (email: string, password: string, remember: boolean) => {
     const u = await authRepository.login(email, password, remember);
@@ -32,8 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    authRepository.logout();
-    setUser(null);
+    // Only show "signed out" once the server has ended the session
+    authRepository.logout().then(() => setUser(null), () => {});
   }, []);
 
   return <Ctx.Provider value={{ user, loading, login, logout, setUser }}>{children}</Ctx.Provider>;

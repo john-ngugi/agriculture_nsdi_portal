@@ -12,7 +12,7 @@ export default function NotificationItem({ item, compact = false, onOpen }: { it
   const { user } = useAuth();
   const navigate = useNavigate();
   if (!user) return null;
-  const setRead = (read: boolean) => notificationRepository.setRead(user.id, [item.id], read);
+  const setRead = (read: boolean) => notificationRepository.setRead([item.id], read).catch(() => {});
 
   return (
     <li className={`notif${item.read ? '' : ' notif--unread'}`}>

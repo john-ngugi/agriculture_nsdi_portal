@@ -12,7 +12,7 @@ import {
   type SpatialRepresentationType, type TopicCategoryCode,
 } from '../types/iso19115';
 import { ACCEPTED_EXTENSIONS, detectFormat, extractMetadata, validateSelection, type ExtractResult } from '../lib/extract';
-import { analyseCsv, csvExtractResult, guessMapping, parseCsv, type CsvMapping, type CsvTable } from '../lib/extract/csv';
+import { analyseCsv, csvExtractResult, guessMapping, keptColumnsFile, parseCsv, type CsvMapping, type CsvTable } from '../lib/extract/csv';
 import CsvMapper from '../components/CsvMapper';
 import SheetPicker from '../components/SheetPicker';
 import { guessHeaderRow, guessSheet, readWorkbook, sheetToTable, type Workbook } from '../lib/extract/xlsx';
@@ -159,6 +159,7 @@ export default function Upload() {
   const [form, setForm] = useState<FormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<DatasetRecord | null>(null);
+  const [submitError, setSubmitError] = useState<string>();
   const [csv, setCsv] = useState<{ table: CsvTable; mapping: CsvMapping } | null>(null);
   /** Excel only: the workbook plus the chosen sheet / header row */
   const [wb, setWb] = useState<{ workbook: Workbook; sheet: string; headerRow: number; error?: string } | null>(null);
@@ -309,9 +310,15 @@ export default function Upload() {
       }
     }
     setBusy(true);
-    const rec = await datasetRepository.create(buildRecord(form, extracted!, publication, user?.id, csvAttributes()), files[0], user ?? undefined);
-    setBusy(false);
-    setSaved(rec);
+    setSubmitError(undefined);
+    try {
+      const upload = csv ? [await keptColumnsFile(files[0], csv.table, csv.mapping)] : files;
+      setSaved(await datasetRepository.create(buildRecord(form, extracted!, publication, user?.id, csvAttributes()), upload));
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Could not upload the dataset.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   function csvAttributes() {
@@ -365,8 +372,8 @@ export default function Upload() {
                   Accepted for ingest: {fmtList}. For Shapefiles upload a .zip or select the .shp, .shx, .dbf and .prj
                   together. For a CSV or Excel (.xlsx) table you choose the sheet, the latitude/longitude columns and which
                   other columns to keep. The upload format only matters here: after approval rasters are published as WMS/WCS and
-                  vectors as WFS/OGC API – Features, and users choose the output format. The fictitious database stores
-                  metadata only; files are not retained.
+                  vectors as WFS/OGC API – Features, and users choose the output format. The file is stored on the
+                  server; for tables, only the columns you keep are sent.
                 </p>
               </div>
               <FileUploaderDropContainer
@@ -598,6 +605,7 @@ export default function Upload() {
           )}
         </div>
 
+        {submitError && <InlineNotification kind="error" lowContrast title="Not saved." subtitle={submitError} onClose={() => setSubmitError(undefined)} />}
         <div className="wizard__footer">
           {step > 0 && (
             <Button kind="secondary" renderIcon={ArrowLeft} onClick={() => setStep((s) => s - 1)}>
@@ -614,7 +622,7 @@ export default function Upload() {
                 Save as draft
               </Button>
               <Button renderIcon={Checkmark} onClick={() => submit('pendingReview')} disabled={busy}>
-                {busy ? 'Saving…' : 'Submit for review'}
+                {busy ? 'Uploading…' : 'Submit for review'}
               </Button>
             </>
           )}

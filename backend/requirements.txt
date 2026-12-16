@@ -1,5 +1,4 @@
-# Planned API for Agric CoP (not installed yet).
-# Activate the venv first:  .\.venv\Scripts\Activate.ps1
+# Agric CoP API. Install:  .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 fastapi
 uvicorn[standard]
 sqlalchemy
@@ -7,6 +6,7 @@ geoalchemy2
 psycopg[binary]
 python-multipart
 pydantic-settings
+argon2-cffi
 # Server-side harvesting / validation of uploads
 rasterio
 fiona

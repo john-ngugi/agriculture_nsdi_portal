@@ -134,9 +134,9 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
               {busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}
             </Button>
 
-            {mode === 'login' && (
+            {mode === 'login' && import.meta.env.DEV && (
               <p className="login__hint">
-                Development build: demo accounts for each role are listed in <code>src/db/users.seed.ts</code>.
+                Development build: demo accounts for each role are listed in <code>backend/app/seed_data/users.json</code>.
               </p>
             )}
           </Stack>

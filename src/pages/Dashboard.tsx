@@ -101,7 +101,7 @@ export default function Dashboard() {
             <h1>Agricultural data overview</h1>
             <p>
               Datasets registered in Agric CoP with ISO 19115 metadata. Published rasters are served as WMS/WCS
-              and vectors as WFS/OGC API – Features. Figures come from a fictitious database for now.
+              and vectors as WFS/OGC API – Features.
             </p>
           </div>
           <Button renderIcon={CloudUpload} onClick={() => navigate('/upload')}>
