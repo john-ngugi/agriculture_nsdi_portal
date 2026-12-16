@@ -24,7 +24,8 @@ Tests: `pip install -r backend\requirements-dev.txt`, `python backend\manage.py 
 
 **Before other people can reach it:** set `DEMO_MODE=false` with a new, empty database (the demo passwords are in this
 repository), add an administrator with `python backend\manage.py create-admin`, serve over HTTPS and set
-`COOKIE_SECURE=true`. There are no database migrations yet: `manage.py` creates missing tables but doesn't alter existing ones.
+`COOKIE_SECURE=true`. There is no migration tool: `manage.py setup` creates missing tables and applies the small
+upgrades listed in `backend/app/seed.py`. Back up first, and run it after pulling a new version.
 
 ## What's in the draft
 
@@ -32,9 +33,10 @@ repository), add an administrator with `python backend\manage.py create-admin`, 
 |---|---|
 | Dashboard | Dataset count, total volume, % of Kenya covered, counties with data, high-res raster coverage, charts by format / ISO topic / growth, coverage map, recent uploads |
 | Upload dataset | 6-step wizard: file → identification → extent & CRS → constraints & lineage → contacts → ISO 19139 review |
-| Data catalogue | Searchable, sortable table with format / topic / status filters |
+| Data catalogue | Searchable, sortable table with structure / licence / topic / status filters |
 | Dataset detail | Extent map, summary, **Access & APIs** tab with service URLs and output formats, full ISO 19115 view, XML export, review workflow |
-| Coverage map | Footprints over Kenya, datasets per county, gap counties |
+| Coverage map | The uploaded data itself over Kenya, datasets per county, gap counties |
+| Organisation | Members and invitations, data approvals, branding, announcements (organisational admins; superadmins for every organisation) |
 
 **Ingest formats:** GeoPackage (`.gpkg`), GeoTIFF (`.tif/.tiff`), Shapefile (`.zip` or `.shp+.shx+.dbf(+.prj)`), GeoJSON (`.geojson/.json`),
 CSV point tables (`.csv/.txt`) and Excel workbooks (`.xlsx`).
@@ -55,7 +57,7 @@ feature counts / geometry type, raster size / bands / data type / resolution / N
 **Distribution:** the upload format only matters at ingest. Once a record is approved it is served
 through OGC APIs and users choose the output format:
 
-| Data type | Services | Example output formats |
+| Structure | Services | Example output formats |
 |---|---|---|
 | Raster | WMS 1.3.0, WCS 2.0.1 | PNG/JPEG (WMS), Cloud Optimized GeoTIFF, NetCDF (WCS) |
 | Vector | WFS 2.0.0, OGC API – Features | GeoJSON, GML, SHAPE-ZIP, GeoPackage, CSV, KML |
@@ -90,24 +92,29 @@ preference and is remembered per browser.
 ## Accounts, roles and API keys
 
 Browsing published datasets (dashboard, catalogue, coverage map, dataset pages) is public; drafts and
-submissions are visible only to their data owner, stewards and administrators. Signing in is required to
+submissions are visible only to their data owner, that organisation's admins and superadmins. Signing in is required to
 upload and to manage your account.
 
 | Role | Can |
 |---|---|
 | Data user (`viewer`) | Browse, create read-only API keys |
 | Data provider (`publisher`) | + upload datasets, submit own drafts for review, `datasets:write` keys |
-| Data steward (`steward`) | + approve / reject submissions |
-| Administrator (`admin`) | + delete any record, reset the demo database |
+| Organisational admin (`orgAdmin`) | + for their own organisation only: invite and manage members, branding, announcements, approve / reject and delete datasets |
+| Superadmin (`admin`) | System-wide access: every organisation, all users and roles, reset the demo database |
 
 Demo accounts for each role (demo mode only) are in `backend/app/seed_data/users.json`.
 
-**Organisations:** people type their own organisation when they register. It gives no access to that
-organisation's drafts or data requests until an administrator confirms it; changing it needs a new confirmation.
-There is no page for this yet: use `GET /api/users` and `PATCH /api/users/{id}` in the API docs, which also change roles.
+**Organisations:** people pick or type their organisation when they register. It gives no access to that
+organisation's drafts or data requests until one of its admins (or a superadmin) confirms them under *Organisation → Members*;
+changing it needs a new confirmation. Admins can also invite people: the invitation is a link, shown once, that works once
+for 14 days. No email is sent yet, so the admin passes the link on. Someone who leaves keeps their account; their uploads stay with
+the organisation.
+
+**Public data only:** every dataset is unclassified and has one of these licences: CC0 1.0, CC BY 4.0, CC BY-SA 4.0,
+CC BY-NC 4.0, CC BY-NC-SA 4.0 or ODbL 1.0. The server refuses anything else.
 
 **API keys** (Account → API keys): named, scoped (`catalogue:read`, `services:read`,
-`datasets:write`), optional expiry, revocable. The full key is shown once; only a SHA-256 hash and
+`datasets:write`), optional expiry, revocable, at most 4 active per person. The full key is shown once; only a SHA-256 hash and
 a short prefix are stored. Clients send it as `X-API-Key`.
 
 > Passwords are hashed with Argon2id and sessions are HTTP-only cookies. API keys work for the catalogue API;
@@ -115,21 +122,23 @@ a short prefix are stored. Clients send it as `X-API-Key`.
 
 ## Messages and notifications
 
-Platform events and announcements go through one pipeline:
-**event or announcement → audience rule → user preferences → bell and inbox**.
+Platform news is automatic: nobody writes it. It goes through one pipeline:
+**event → audience rule → user preferences → bell and inbox**.
 
 | Trigger | Who is told |
 |---|---|
-| Dataset submitted for review | Stewards and admins |
+| Dataset submitted for review | The organisation's admins and superadmins |
 | Dataset published | Its owner, and everyone else as "New dataset" |
 | Dataset not approved | Its owner |
-| Published dataset deleted | Everyone |
-| Data request created, answered or withdrawn | The data owner, stewards and admins |
+| Published dataset deleted, or organisation added | Everyone |
+| Someone asks to join an organisation | The organisation's admins and superadmins |
+| An invitation is accepted | The organisation's admins |
+| Data request created, answered or withdrawn | The data owner, the organisation's admins and superadmins |
 | Data request reviewed, questioned, decided or delivered | The requester |
-| Announcement (news, feature, change, maintenance) | The audience its author picks |
+| Organisation announcement (news, event, notice) | Confirmed members of that organisation |
 
-The person who made the change is not notified. Only admins write announcements, under
-Notifications → *Announcements*: draft, send now or schedule, and withdraw.
+The person who made the change is not notified. Organisational admins write announcements for their own members under
+*Organisation → Announcements*: draft, send now or schedule, and withdraw.
 Once viewed, any message leaves the bell panel and the unread counts, and stays on the Notifications page
 for 30 days. Unread messages stay until they are viewed. Users can mute each category
 under *Preferences*; announcements marked important are always delivered.
@@ -149,16 +158,19 @@ Pipeline: **Submitted → Owner review → Decision → Data delivered**
 |---|---|---|
 | Requester | Account → *Data requests* | Track progress and history, reply when more info is asked, withdraw |
 | Data owner (uploader or same organisation as the custodian) | *Data requests* in the side menu (badge = needing action) | Start review, ask for more info, approve (with conditions), decline (note required), deliver the data (30-day download for the requester) |
-| Steward / admin | *Data requests* | Same as owner, for all datasets |
+| Superadmin | *Data requests* | Same as owner, for all datasets |
 
 Only one open request per user per dataset. Delivery sends the stored upload, or a file the owner attaches; when only
 some counties were requested, attaching the extract is required. Nobody can decide on their own request.
 
 ## Coverage map layer control (built for large catalogues)
 
+- **Actual data:** vector shapes and raster pictures are read from the uploaded files (`backend/app/mapdata.py`) and cached.
+  For speed, at most 25 datasets are drawn at once, each with up to 5,000 simplified features or a 1,024-pixel picture, and
+  attributes are not sent. Datasets without a stored file show a dashed outline of their extent.
 - **Display:** *Auto* draws individual footprints up to 150 datasets and switches to a **density grid**
   (datasets per 0.25° cell) above that; footprints or grid can also be forced.
-- **Filters:** raster / vector and ISO topic category, with counts.
+- **Filters:** structure (raster / vector) and ISO topic category, with counts.
 - **Find a dataset:** search by title, place or keyword; hide/show a result or zoom to it.
 - Reference layers (Kenya boundary, county coverage), basemap (OpenStreetMap, CARTO, Esri imagery, none).
 - Coverage %, county table and map all follow the current selection.
@@ -187,6 +199,8 @@ backend/
   app/models.py          Tables
   app/security.py        Passwords, sessions, API keys, roles
   app/routes_*.py        Accounts, datasets, data requests, notifications
+  app/organisations.py   Organisation names and membership rules
+  app/mapdata.py         Map shapes and pictures from uploaded files
   app/storage.py         Uploaded files and their checks (in backend/storage)
   app/seed_data/         Sample datasets and demo accounts
   tests/                 API tests
@@ -197,7 +211,7 @@ backend/
 - Map services (WMS, WCS, WFS, OGC APIs) and raster processing are not running: endpoint addresses are placeholders
   and the service status is simulated until the two `VITE_OGC_*` addresses are set. Uploaded files are stored but not
   loaded into GeoServer or PostGIS feature tables.
-- The 12 sample datasets have metadata only, no files.
+- The 12 sample datasets have metadata only, no files, so the map shows only their extents.
 - Kenya outline is generalised (~1:110m) and county coverage uses approximate centroids — replace
   with authoritative boundaries.
 - GeoPackages over 600 MB are not inspected in the browser (enter the extent manually).

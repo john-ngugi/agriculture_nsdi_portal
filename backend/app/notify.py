@@ -6,9 +6,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from .models import DataRequest, Dataset, Notification, User
-from .security import has_role, now
+from .security import has_role, manages, now
 
-STEWARDS = {"kind": "role", "min": "steward"}
+ADMINS = {"kind": "role", "min": "admin"}
 EVERYONE = {"kind": "everyone"}
 
 
@@ -36,6 +36,8 @@ def matches(rule: dict[str, Any], user: User) -> bool:
             return user.id == rule["id"]
         case "dataOwner":
             return owns(user, rule.get("ownerId"), rule["organisation"])
+        case "orgAdmin":
+            return user.role == "orgAdmin" and manages(user, rule["organisation"])
     return False
 
 
@@ -50,11 +52,36 @@ def person(user: User) -> dict[str, Any]:
     return {"kind": "user", "id": user.id}
 
 
+def org_admins(organisation: str) -> dict[str, Any]:
+    return {"kind": "orgAdmin", "organisation": organisation}
+
+
+# ---------- organisations ----------
+def organisation_added(db: Session, name: str, actor: User) -> None:
+    emit(db, "dataset", f"New organisation: {name}", "It can now share data on Agric CoP.", "/catalogue", [EVERYONE], [person(actor)])
+
+
+def join_requested(db: Session, user: User) -> None:
+    emit(db, "review", f"{user.name} asks to join {user.organisation}", "Confirm or decline them under Members.",
+         "/organisation", [org_admins(user.organisation), ADMINS], [person(user)])
+
+
+def member_joined(db: Session, user: User, organisation: str) -> None:
+    emit(db, "review", f"{user.name} joined {organisation}", "They accepted an invitation.", "/organisation",
+         [org_admins(organisation)], [person(user)])
+
+
+def membership_confirmed(db: Session, user: User, organisation: str) -> None:
+    emit(db, "review", f"You are now a member of {organisation}", "You can now receive its announcements.", "/account", [person(user)])
+
+
+# ---------- datasets and requests ----------
 def dataset_status(db: Session, d: Dataset, actor: User) -> None:
     owner = {"kind": "dataOwner", "organisation": d.organisation, "ownerId": d.owner_id}
     link, me = f"/datasets/{d.id}", person(actor)
     if d.publication == "pendingReview":
-        emit(db, "review", f"Ready for review: {d.title}", f"Submitted by {actor.name}.", link, [STEWARDS], [me])
+        emit(db, "review", f"Ready for review: {d.title}", f"Submitted by {actor.name}.", link,
+             [org_admins(d.organisation), ADMINS], [me])
     elif d.publication == "published":
         emit(db, "review", f"Your dataset was published: {d.title}",
              f"Approved by {actor.name}. Its services are now available.", link, [owner], [me])
@@ -80,7 +107,7 @@ def request_changed(db: Session, r: DataRequest, actor: User, note: str | None =
         }[r.status]
         body = note if r.status == "inReview" and note else f"{r.requester['name']} — “{r.dataset_title}”."
         owner = {"kind": "dataOwner", "organisation": r.custodian["organisation"], "ownerId": r.owner_id}
-        emit(db, "request", title, body, "/requests", [owner, STEWARDS], [person(actor)])
+        emit(db, "request", title, body, "/requests", [owner, ADMINS], [person(actor)])
         return
     outcome = {
         "inReview": " is being reviewed", "moreInfo": ": more information needed", "approved": " was approved",

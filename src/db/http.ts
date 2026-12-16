@@ -18,20 +18,21 @@ export class ApiError extends Error {
   }
 }
 
-/** Sends JSON, or multipart when `body` is FormData. */
+/** Sends JSON, multipart when `body` is FormData, or the file itself when it is a File. */
 export async function api<T = void>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const form = opts.body instanceof FormData;
+  const raw = opts.body instanceof FormData || opts.body instanceof File;
   let res: Response | undefined;
   try {
     res = await fetch(`/api${path}`, {
       method: opts.method ?? 'GET',
-      headers: opts.body === undefined || form ? undefined : { 'Content-Type': 'application/json' },
-      body: opts.body === undefined ? undefined : form ? (opts.body as FormData) : JSON.stringify(opts.body),
+      headers: opts.body === undefined || raw ? undefined : { 'Content-Type': 'application/json' },
+      body: opts.body === undefined ? undefined : raw ? (opts.body as FormData | File) : JSON.stringify(opts.body),
     });
   } catch {
     /* handled below */
   }
-  const json = !!res?.headers.get('content-type')?.includes('json');
+  // Empty replies (204) can still be labelled as JSON
+  const json = res?.status !== 204 && !!res?.headers.get('content-type')?.includes('json');
   // The API always explains its errors in JSON; anything else comes from a proxy that couldn't reach it
   if (!res || (res.status >= 500 && !json)) {
     if (!res || res.headers.get('server') !== 'uvicorn') setReachable(false);

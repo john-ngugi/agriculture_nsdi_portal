@@ -47,7 +47,7 @@ def request_out(r: DataRequest) -> dict:
 
 def can_decide(user: User, r: DataRequest) -> bool:
     """Nobody decides on their own request"""
-    return r.requester_id != user.id and (has_role(user, "steward") or owns(user, r.owner_id, r.custodian["organisation"]))
+    return r.requester_id != user.id and (has_role(user, "admin") or owns(user, r.owner_id, r.custodian["organisation"]))
 
 
 def find(db: Session, user: User, request_id: str, lock: bool = False) -> DataRequest:
@@ -66,9 +66,9 @@ def mine(user: SignedIn, db: Db) -> list[dict]:
 
 @router.get("/inbox")
 def inbox(user: SignedIn, db: Db) -> list[dict]:
-    """Requests this person can act on as data owner or steward"""
+    """Requests this person can act on as data owner, or as superadmin"""
     q = select(DataRequest).where(DataRequest.requester_id != user.id).order_by(DataRequest.updated_at.desc())
-    if not has_role(user, "steward"):
+    if not has_role(user, "admin"):
         rules = [DataRequest.owner_id == user.id]
         if has_role(user, "publisher") and user.organisation_verified:
             rules.append(DataRequest.custodian["organisation"].astext == user.organisation)

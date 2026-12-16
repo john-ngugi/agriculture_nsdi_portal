@@ -3,18 +3,20 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import notify, storage
+from . import mapdata, notify, storage
 from .config import get_settings
 from .models import Dataset, DatasetFile, User
 from .notify import iso, owns
-from .schemas import DataFormat, DatasetIn, DataType, Publication, StatusIn
-from .security import Admin, AnyCaller, Caller, Db, has_role, now, require_scope
+from .organisations import ensure_organisation
+from .schemas import DataFormat, DatasetIn, DataType, Licence, Publication, StatusIn
+from .security import Admin, AnyCaller, Caller, Db, has_role, manages, now, require_scope
 from .seed import dataset_row, seed_datasets, synthetic_rows
 
 router = APIRouter(prefix="/api")
@@ -25,13 +27,14 @@ def dataset_out(d: Dataset) -> dict:
         "id": d.id, "metadata": d.metadata_, "format": d.format, "fileName": d.file_name, "technical": d.technical,
         "publication": d.publication, "uploadedBy": d.uploaded_by, "attributes": d.attributes, "ownerId": d.owner_id,
         "uploadedAt": iso(d.uploaded_at),
+        "hasFile": bool(d.files),  # can be drawn on the map
     }
     return {k: v for k, v in out.items() if v is not None}
 
 
 def visible(user: User | None):
-    """Published records are public. Others: their data owner, stewards and administrators."""
-    if has_role(user, "steward"):
+    """Published records are public. Others: their data owner (see notify.owns) and superadmins."""
+    if has_role(user, "admin"):
         return True
     rules = [Dataset.publication == "published"]
     if user:
@@ -43,7 +46,7 @@ def visible(user: User | None):
 
 def find(db: Session, caller: Caller, dataset_id: str) -> Dataset:
     d = db.get(Dataset, dataset_id)
-    if not d or not (d.publication == "published" or has_role(caller.user, "steward") or owns(caller.user, d.owner_id, d.organisation)):
+    if not d or not (d.publication == "published" or has_role(caller.user, "admin") or owns(caller.user, d.owner_id, d.organisation)):
         raise HTTPException(404, "This dataset does not exist in the catalogue.")
     return d
 
@@ -62,16 +65,19 @@ def list_datasets(
     caller: AnyCaller, db: Db,
     text: Annotated[str | None, Query(max_length=200)] = None, format: DataFormat | None = None, dataType: DataType | None = None,
     topic: Annotated[str | None, Query(max_length=100)] = None, publication: Publication | None = None,
+    licence: Licence | None = None,
     bbox: Annotated[str | None, Query(description="west,south,east,north in degrees")] = None,
 ) -> list[dict]:
     require_scope(caller, "catalogue:read")
-    q = select(Dataset).where(visible(caller.user)).order_by(Dataset.uploaded_at.desc(), Dataset.id)
+    q = select(Dataset).options(selectinload(Dataset.files)).where(visible(caller.user)).order_by(Dataset.uploaded_at.desc(), Dataset.id)
     if format:
         q = q.where(Dataset.format == format)
     if dataType:
         q = q.where(Dataset.data_type == dataType)
     if publication:
         q = q.where(Dataset.publication == publication)
+    if licence:
+        q = q.where(Dataset.metadata_["otherConstraints"].astext == licence)
     if topic:
         q = q.where(Dataset.metadata_["topicCategory"].contains([topic]))
     if text and text.strip():
@@ -90,6 +96,19 @@ def list_datasets(
 def get_dataset(dataset_id: str, caller: AnyCaller, db: Db) -> dict:
     require_scope(caller, "catalogue:read")
     return dataset_out(find(db, caller, dataset_id))
+
+
+@router.get("/datasets/{dataset_id}/map")
+def get_map(dataset_id: str, caller: AnyCaller, db: Db) -> dict:
+    """The data itself, simplified for the coverage map: shapes without attributes, or where to place a picture."""
+    require_scope(caller, "services:read")
+    return mapdata.describe(find(db, caller, dataset_id))
+
+
+@router.get("/datasets/{dataset_id}/map.png")
+def get_map_picture(dataset_id: str, caller: AnyCaller, db: Db) -> FileResponse:
+    require_scope(caller, "services:read")
+    return FileResponse(mapdata.picture(find(db, caller, dataset_id)), media_type="image/png", headers={"Cache-Control": "private, no-cache"})
 
 
 @router.post("/datasets", status_code=201)
@@ -111,6 +130,10 @@ def _create(db: Session, user: User, body: DatasetIn, files: list[UploadFile]) -
     storage.check_selection(body.format, [storage.safe_name(f.filename or "") for f in files])
     if db.get(Dataset, body.id):
         raise HTTPException(409, "A dataset with this identifier already exists.")
+    if not has_role(user, "admin"):  # people upload for their own organisation only
+        if not user.organisation:
+            raise HTTPException(400, "Enter your organisation in your profile before uploading.")
+        body.metadata.pointOfContact.organisationName = user.organisation
     folder = f"datasets/{body.id}"
     stamp = iso(now())
     try:
@@ -122,6 +145,8 @@ def _create(db: Session, user: User, body: DatasetIn, files: list[UploadFile]) -
         row = dataset_row(rec, owner_id=user.id)
         row.files = [DatasetFile(id=str(uuid.uuid4()), **s) for s in saved]
         db.add(row)
+        if has_role(user, "admin"):
+            ensure_organisation(db, row.organisation)
         db.flush()
         notify.dataset_status(db, row, user)
         db.commit()
@@ -141,9 +166,9 @@ def update_status(dataset_id: str, body: StatusIn, caller: AnyCaller, db: Db) ->
     if not d:
         raise HTTPException(404, "This dataset does not exist in the catalogue.")
     if body.status == "pendingReview":
-        allowed_from, allowed = ("draft", "rejected"), has_role(user, "steward") or d.owner_id == user.id
+        allowed_from, allowed = ("draft", "rejected"), manages(user, d.organisation) or d.owner_id == user.id
     else:
-        allowed_from, allowed = ("pendingReview",), has_role(user, "steward")
+        allowed_from, allowed = ("pendingReview",), manages(user, d.organisation)
     if not allowed:
         raise HTTPException(403, "You don't have permission to do that.")
     if d.publication not in allowed_from:
@@ -162,7 +187,7 @@ def update_status(dataset_id: str, body: StatusIn, caller: AnyCaller, db: Db) ->
 def delete_dataset(dataset_id: str, caller: AnyCaller, db: Db) -> None:
     user = writer(caller)
     d = find(db, caller, dataset_id)
-    if not has_role(user, "admin") and not (d.owner_id == user.id and d.publication != "published"):
+    if not manages(user, d.organisation) and not (d.owner_id == user.id and d.publication != "published"):
         raise HTTPException(403, "You don't have permission to do that.")
     notify.dataset_removed(db, d, user)
     db.delete(d)

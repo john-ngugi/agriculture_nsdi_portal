@@ -6,6 +6,7 @@ import {
 import { ArrowRight, Asleep, Light } from '@carbon/icons-react';
 import { useAuth } from '../auth';
 import { AuthError, PASSWORD_RULES, authRepository, passwordOk } from '../db/auth';
+import { useOrganisations } from '../db/organisations';
 import { ROLE_INFO } from '../types/auth';
 import { useThemeMode } from '../theme';
 
@@ -15,6 +16,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const { user, login } = useAuth();
   const { mode: theme, toggle } = useThemeMode();
   const navigate = useNavigate();
+  const organisations = useOrganisations();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/';
 
@@ -102,7 +104,9 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
                 <TextInput id="reg-name" labelText="Full name" value={name} onChange={(e) => setName(e.target.value)}
                   invalid={!!fieldErrors.name} invalidText={fieldErrors.name} autoComplete="name" />
                 <TextInput id="reg-org" labelText="Organisation" value={organisation} onChange={(e) => setOrganisation(e.target.value)}
-                  invalid={!!fieldErrors.organisation} invalidText={fieldErrors.organisation} autoComplete="organization" />
+                  invalid={!!fieldErrors.organisation} invalidText={fieldErrors.organisation} autoComplete="organization" list="org-names"
+                  helperText="Choose an existing one if it is listed. Its administrator confirms you." />
+                <datalist id="org-names">{organisations.map((o) => <option key={o.id} value={o.name} />)}</datalist>
               </>
             )}
 

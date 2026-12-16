@@ -5,12 +5,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from . import routes_accounts, routes_datasets, routes_notifications, routes_requests
+from . import routes_accounts, routes_datasets, routes_notifications, routes_organisations, routes_requests
 from .config import get_settings
 
 app = FastAPI(title="Agric CoP API", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
-for module in (routes_accounts, routes_datasets, routes_requests, routes_notifications):
+for module in (routes_accounts, routes_organisations, routes_datasets, routes_requests, routes_notifications):
     app.include_router(module.router)
 
 

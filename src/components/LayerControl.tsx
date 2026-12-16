@@ -7,6 +7,7 @@ import type { DatasetRecord, TopicCategoryCode } from '../types/iso19115';
 import { TOPIC_CATEGORIES } from '../types/iso19115';
 import { DATA_TYPE_LABEL, PROTOCOLS_FOR, SERVICES, dataTypeOf, type DataType } from '../lib/services';
 import { formatNumber } from '../lib/format';
+import { DATA_LIMIT } from '../db/mapData';
 import {
   BASEMAPS, FOOTPRINT_LIMIT, resolveDisplay, useTypeColors, type BasemapId, type DisplayMode, type MapLayers,
 } from './ExtentMap';
@@ -103,6 +104,13 @@ export default function LayerControl(p: Props) {
             : `Showing ${formatNumber(p.visibleCount)} individual footprints.`}{' '}
           Auto switches to the grid above {FOOTPRINT_LIMIT} datasets.
         </p>
+        <div style={{ marginTop: 16 }} />
+        <Checkbox id="lc-data" labelText="Draw the actual data" checked={layers.data} disabled={effective === 'density'}
+          onChange={(_, { checked }) => set('data', checked)} />
+        <p className="layer-control__note">
+          Shapes and pictures from the uploaded files, for up to {DATA_LIMIT} datasets at once. Filter to see others. Datasets
+          without a stored file keep a dashed outline of their extent.
+        </p>
       </div>
 
       <div>
@@ -185,7 +193,7 @@ export default function LayerControl(p: Props) {
       )}
 
       {effective === 'footprints' && (
-        <Slider id="lc-opacity" labelText="Footprint fill opacity (%)" min={0} max={60} step={5}
+        <Slider id="lc-opacity" labelText="Fill opacity of extents (%)" min={0} max={60} step={5}
           value={Math.round(layers.opacity * 100)} onChange={({ value }) => set('opacity', value / 100)} hideTextInput />
       )}
     </div>

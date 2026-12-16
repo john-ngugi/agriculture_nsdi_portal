@@ -8,7 +8,7 @@ import { api } from './http';
 export const NOTIFICATIONS_CHANGED = 'kadh:notifications-changed';
 const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
 
-export type AnnouncementInput = Pick<Announcement, 'type' | 'title' | 'body' | 'link' | 'audience' | 'important'>;
+export type AnnouncementInput = Pick<Announcement, 'type' | 'title' | 'body' | 'link' | 'important'>;
 
 export const notificationRepository = {
   inbox: () => api<InboxItem[]>('/notifications'),
@@ -25,20 +25,21 @@ export const notificationRepository = {
     changed();
   },
 
-  // ---------- announcements (admins): draft → scheduled / live → withdrawn ----------
-  announcements: () => api<Announcement[]>('/announcements'),
+  // ---------- an organisation's announcements (its administrators): draft → scheduled / live → withdrawn ----------
+  announcements: (organisationId: string) => api<Announcement[]>(`/organisations/${organisationId}/announcements`),
 
   /** Create or edit a draft; pass `publishAt` to send it (now or later). */
-  async saveAnnouncement(input: AnnouncementInput, opts: { id?: string; publishAt?: string } = {}): Promise<Announcement> {
-    const a = await api<Announcement>(opts.id ? `/announcements/${opts.id}` : '/announcements', {
+  async saveAnnouncement(organisationId: string, input: AnnouncementInput, opts: { id?: string; publishAt?: string } = {}): Promise<Announcement> {
+    const url = `/organisations/${organisationId}/announcements`;
+    const a = await api<Announcement>(opts.id ? `${url}/${opts.id}` : url, {
       method: opts.id ? 'PUT' : 'POST', body: { ...input, publishAt: opts.publishAt },
     });
     changed();
     return a;
   },
 
-  async withdrawAnnouncement(id: string) {
-    await api(`/announcements/${id}/withdraw`, { method: 'POST' });
+  async withdrawAnnouncement(organisationId: string, id: string) {
+    await api(`/organisations/${organisationId}/announcements/${id}/withdraw`, { method: 'POST' });
     changed();
   },
 };

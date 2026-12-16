@@ -21,7 +21,7 @@ export default function ProcessingPanel({ record }: { record: DatasetRecord }) {
       </p>
       {!live && (
         <InlineNotification kind="info" lowContrast hideCloseButton title="Not available yet."
-          subtitle="Processing opens for this raster once a data steward publishes it." />
+          subtitle="Processing opens for this raster once an administrator of the organisation publishes it." />
       )}
       <div className="iso-ref">
         {SERVICES['OGCAPI:Processes'].protocol} · catalogue <span className="mono">{OGC_API}/processes</span>

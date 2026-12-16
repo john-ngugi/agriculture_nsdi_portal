@@ -11,7 +11,7 @@ import type { DataRequest } from '../types/requests';
 import DangerConfirmModal from '../components/DangerConfirmModal';
 import { datasetRepository } from '../db/repository';
 import type { DatasetRecord, PublicationStatus, ResponsibleParty } from '../types/iso19115';
-import { TOPIC_CATEGORIES } from '../types/iso19115';
+import { LICENCES, TOPIC_CATEGORIES } from '../types/iso19115';
 import { downloadXml, toIso19139 } from '../lib/iso19139';
 import { bboxAreaKm2, countiesInExtent } from '../lib/coverage';
 import { formatBytes, formatDate, formatNumber } from '../lib/format';
@@ -20,7 +20,8 @@ import { DataTypeTag, FormatTag, ServiceTags, StatusTag } from '../components/St
 import ServiceEndpoints from '../components/ServiceEndpoints';
 import ProcessingPanel from '../components/ProcessingPanel';
 import { useAuth } from '../auth';
-import { hasRole } from '../types/auth';
+import { manages } from '../types/auth';
+import { useOrganisations } from '../db/organisations';
 import { dataTypeOf, endpointsFor } from '../lib/services';
 
 function Row({ term, iso, children }: { term: string; iso?: string; children: React.ReactNode }) {
@@ -48,6 +49,7 @@ export default function DatasetDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const organisations = useOrganisations();
   const [rec, setRec] = useState<DatasetRecord | null | undefined>(undefined);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -78,9 +80,11 @@ export default function DatasetDetail() {
   const b = m.geographicExtent;
   const counties = countiesInExtent(b);
   const isOwner = !!user && user.id === rec.ownerId;
-  const canReview = hasRole(user, 'steward');
+  const org = organisations.find((o) => o.name === m.pointOfContact.organisationName);
+  const licence = LICENCES.find((l) => l.id === m.otherConstraints);
+  const canReview = manages(user, m.pointOfContact.organisationName);
   const canSubmit = isOwner || canReview;
-  const canDelete = hasRole(user, 'admin') || (isOwner && rec.publication !== 'published');
+  const canDelete = canReview || (isOwner && rec.publication !== 'published');
   // Data owners (uploader or custodian organisation) don't request their own data
   const isDataOwner = isOwner || (!!user?.organisationVerified && user.organisation === m.pointOfContact.organisationName);
   const setStatus = (status: PublicationStatus) => {
@@ -104,6 +108,18 @@ export default function DatasetDetail() {
               {m.title} <StatusTag status={rec.publication} size="md" />
             </h1>
             <p>{m.abstract}</p>
+            <div className="org-strip" style={{ borderInlineStartColor: org?.accent }}>
+              {org?.logo && <img className="org-logo" src={org.logo} alt="" />}
+              <div>
+                <div>
+                  {rec.publication === 'published' ? 'Published by' : 'From'}{' '}
+                  {org?.website ? <a href={org.website} target="_blank" rel="noreferrer nofollow">{org.name}</a> : m.pointOfContact.organisationName}
+                  {' · '}
+                  {licence ? <a href={licence.url} target="_blank" rel="noreferrer">{licence.id}</a> : m.otherConstraints}
+                </div>
+                {org?.description && <div className="org-strip__about">{org.description}</div>}
+              </div>
+            </div>
           </div>
           <ButtonSet>
             {rec.publication === 'pendingReview' && canReview && (
@@ -157,13 +173,13 @@ export default function DatasetDetail() {
           <TabPanel>
             <div className="panel-grid">
               <section className="panel">
-                <div className="panel__title">Geographic extent</div>
+                <div className="panel__title">{rec.hasFile ? 'Data on the map' : 'Geographic extent'}</div>
                 <ExtentMap datasets={[rec]} fitTo="data" height={360} />
               </section>
               <section className="panel">
                 <div className="panel__title">Summary</div>
                 <dl className="meta-dl">
-                  <Row term="Data type"><DataTypeTag type={dataTypeOf(rec)} /></Row>
+                  <Row term="Structure"><DataTypeTag type={dataTypeOf(rec)} /></Row>
                   <Row term="Access (APIs)"><ServiceTags record={rec} /></Row>
                   <Row term="Source format (ingest)"><FormatTag format={rec.format} /> <span className="mono">{rec.fileName}</span></Row>
                   <Row term="Size">{formatBytes(m.transferSize)}</Row>
@@ -234,7 +250,7 @@ export default function DatasetDetail() {
               ]}
               details={[
                 { term: 'Status', value: <StatusTag status={rec.publication} /> },
-                { term: 'Type', value: <DataTypeTag type={dataTypeOf(rec)} /> },
+                { term: 'Structure', value: <DataTypeTag type={dataTypeOf(rec)} /> },
                 { term: 'Size', value: formatBytes(m.transferSize) },
                 { term: 'Custodian', value: m.pointOfContact.organisationName },
               ]}
@@ -302,7 +318,7 @@ export default function DatasetDetail() {
                 <Row term="Temporal extent" iso="EX_TemporalExtent">{m.temporalExtent ? `${m.temporalExtent.begin} → ${m.temporalExtent.end}` : '—'}</Row>
                 <Row term="Reference system" iso="MD_ReferenceSystem">{m.referenceSystem.codeSpace}:{m.referenceSystem.code}</Row>
                 <Row term="Use limitation" iso="useLimitation">{m.useLimitation}</Row>
-                <Row term="Access constraints" iso="accessConstraints">{m.accessConstraints}{m.otherConstraints ? ` — ${m.otherConstraints}` : ''}</Row>
+                <Row term="Access constraints" iso="accessConstraints">{m.accessConstraints} — {m.otherConstraints}</Row>
                 <Row term="Security classification" iso="classification">{m.classification}</Row>
                 <Row term="Distribution" iso="MD_Distribution">
                   Via OGC services ({endpointsFor(rec).map((e) => e.protocol).join(', ')}); ingested from {m.distributionFormat.name} {m.distributionFormat.version}

@@ -6,9 +6,9 @@ import {
 } from '@carbon/react';
 import { ArrowLeft, ArrowRight, Checkmark } from '@carbon/icons-react';
 import {
-  CLASSIFICATION_CODES, MAINTENANCE_CODES, PROGRESS_CODES, RESTRICTION_CODES, ROLE_CODES, SUPPORTED_FORMATS,
-  TOPIC_CATEGORIES, type BoundingBox, type ClassificationCode, type DatasetMetadata, type DatasetRecord,
-  type MaintenanceFrequencyCode, type ProgressCode, type RestrictionCode, type RoleCode,
+  LICENCES, MAINTENANCE_CODES, PROGRESS_CODES, ROLE_CODES, SUPPORTED_FORMATS,
+  TOPIC_CATEGORIES, type BoundingBox, type DatasetMetadata, type DatasetRecord,
+  type LicenceId, type MaintenanceFrequencyCode, type ProgressCode, type RoleCode,
   type SpatialRepresentationType, type TopicCategoryCode,
 } from '../types/iso19115';
 import { ACCEPTED_EXTENSIONS, detectFormat, extractMetadata, validateSelection, type ExtractResult } from '../lib/extract';
@@ -22,6 +22,7 @@ import { formatBytes, formatNumber, uuid } from '../lib/format';
 import { toIso19139 } from '../lib/iso19139';
 import { datasetRepository } from '../db/repository';
 import { useAuth } from '../auth';
+import { hasRole } from '../types/auth';
 import ExtentMap from '../components/ExtentMap';
 import ServiceEndpoints from '../components/ServiceEndpoints';
 import { DATA_TYPE_LABEL, PROTOCOLS_FOR, SERVICES, type DataType } from '../lib/services';
@@ -42,7 +43,7 @@ interface FormState {
   west: string; east: string; south: string; north: string; place: string;
   tBegin: string; tEnd: string; epsg: string; repType: SpatialRepresentationType;
   resolution: string; scale: string;
-  useLimitation: string; access: RestrictionCode; license: string; classification: ClassificationCode; lineage: string;
+  useLimitation: string; license: LicenceId; publicData: boolean; lineage: string;
   pocOrg: string; pocName: string; pocPosition: string; pocEmail: string; pocPhone: string; pocRole: RoleCode;
   mdSame: boolean; mdOrg: string; mdName: string; mdEmail: string;
 }
@@ -54,7 +55,7 @@ const INITIAL: FormState = {
   west: '', east: '', south: '', north: '', place: '', tBegin: '', tEnd: '', epsg: '4326', repType: 'vector',
   resolution: '', scale: '',
   useLimitation: 'For planning and research purposes. Not for legal boundary determination.',
-  access: 'license', license: 'CC BY 4.0', classification: 'unclassified', lineage: '',
+  license: 'CC BY 4.0', publicData: false, lineage: '',
   pocOrg: '', pocName: '', pocPosition: '', pocEmail: '', pocPhone: '', pocRole: 'custodian',
   mdSame: true, mdOrg: '', mdName: '', mdEmail: '',
 };
@@ -85,6 +86,7 @@ function validate(step: number, f: FormState, files: File[]): Record<string, str
   }
   if (step === 3) {
     if (f.lineage.trim().length < 10) e.lineage = 'A lineage statement is mandatory for Agric CoP datasets.';
+    if (!f.publicData) e.publicData = 'Agric CoP accepts public data only.';
     if (!f.useLimitation.trim()) e.useLimitation = 'Use limitation is required.';
   }
   if (step === 4) {
@@ -131,8 +133,8 @@ function buildRecord(
     geographicDescription: f.place.trim() || undefined,
     temporalExtent: f.tBegin && f.tEnd ? { begin: f.tBegin, end: f.tEnd } : undefined,
     referenceSystem: { code: f.epsg.trim(), codeSpace: 'EPSG' },
-    useLimitation: f.useLimitation.trim(), accessConstraints: f.access, otherConstraints: f.license.trim() || undefined,
-    classification: f.classification,
+    useLimitation: f.useLimitation.trim(), accessConstraints: 'license', otherConstraints: f.license,
+    classification: 'unclassified',
     distributionFormat: { name: fmt.name, version: fmt.version }, transferSize: x.size,
     lineage: f.lineage.trim(),
   };
@@ -538,14 +540,13 @@ export default function Upload() {
                   How the data may be used and how it was produced. <span className="iso-ref">MD_LegalConstraints · MD_SecurityConstraints · LI_Lineage</span>
                 </p>
               </div>
+              <Checkbox id="f-publicData" checked={form.publicData} onChange={(_, { checked }) => set('publicData', checked)}
+                labelText="This data is public: it holds no personal, confidential or restricted information, and we may share it"
+                invalid={!!errors.publicData} invalidText={errors.publicData} />
               <TextArea labelText="Use limitation" rows={2} {...field('useLimitation')} />
               <div className="form-grid">
-                <Select labelText="Access constraints" helperText="MD_RestrictionCode" {...field('access')}>
-                  {RESTRICTION_CODES.map((c) => <SelectItem key={c} value={c} text={c} />)}
-                </Select>
-                <TextInput labelText="Licence / other constraints" helperText="e.g. CC BY 4.0, Open Government Licence" {...field('license')} />
-                <Select labelText="Security classification" helperText="MD_ClassificationCode" {...field('classification')}>
-                  {CLASSIFICATION_CODES.map((c) => <SelectItem key={c} value={c} text={c} />)}
+                <Select labelText="Licence" helperText="MD_LegalConstraints: how others may use the data" {...field('license')}>
+                  {LICENCES.map((l) => <SelectItem key={l.id} value={l.id} text={l.label} />)}
                 </Select>
               </div>
               <TextArea labelText="Lineage statement (mandatory)" helperText="Sources and processing steps used to produce the dataset" rows={4} {...field('lineage')} />
@@ -559,7 +560,8 @@ export default function Upload() {
                 <p className="section-desc">Who to contact about the dataset. <span className="iso-ref">CI_ResponsibleParty</span></p>
               </div>
               <div className="form-grid">
-                <TextInput labelText="Organisation (mandatory)" {...field('pocOrg')} />
+                <TextInput labelText="Organisation (mandatory)" {...field('pocOrg')} readOnly={!hasRole(user, 'admin')}
+                  helperText={hasRole(user, 'admin') ? undefined : 'You upload for your own organisation. Change it in your profile.'} />
                 <TextInput labelText="Individual name" {...field('pocName')} />
                 <TextInput labelText="Position" {...field('pocPosition')} />
                 <TextInput labelText="Email (mandatory)" type="email" {...field('pocEmail')} />
@@ -585,7 +587,7 @@ export default function Upload() {
               <div>
                 <h2 className="section-title">Review</h2>
                 <p className="section-desc">
-                  Check the generated ISO 19139 record. Submitting for review sends it to an Agric CoP data steward; saving as a
+                  Check the generated ISO 19139 record. Submitting for review sends it to your organisation's administrator; saving as a
                   draft keeps it private.
                 </p>
               </div>

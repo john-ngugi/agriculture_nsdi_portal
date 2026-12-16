@@ -1161,3 +1161,59 @@ body {
 .app-nav {
   border-inline-end: 1px solid $border-subtle-01;
 }
+
+// ---------- Organisations ----------
+.org-logo {
+  display: block;
+  max-width: 10rem;
+  max-height: 3.5rem;
+  flex-shrink: 0;
+  padding: $spacing-02;
+  background: #ffffff; // logos are drawn for white paper
+  object-fit: contain;
+}
+
+.org-logo-row,
+.org-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: $spacing-05;
+}
+
+.org-accent {
+  display: block;
+  width: 6rem;
+  height: 2.5rem;
+  padding: $spacing-02;
+  border: 1px solid $border-strong-01;
+  background: $field-01;
+  cursor: pointer;
+}
+
+.org-strip {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  margin-top: $spacing-05;
+  padding-inline-start: $spacing-04;
+  border-inline-start: 4px solid $border-strong-01;
+  @include type-style('body-01');
+
+  &__about {
+    color: $text-secondary;
+  }
+}
+
+// Review buttons don't fit side by side on a phone
+@media (max-width: 41.98rem) {
+  .page-header .cds--btn-set {
+    flex-direction: column;
+    width: 100%;
+
+    .cds--btn {
+      width: 100%;
+      max-width: none;
+    }
+  }
+}

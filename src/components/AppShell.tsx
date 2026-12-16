@@ -5,7 +5,7 @@ import {
   SideNavDivider, SideNavItems, SideNavLink, SkipToContent, Tag, Theme,
 } from '@carbon/react';
 import {
-  Asleep, Chemistry, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Notification, Reset, Task, UserAvatar, UserProfile,
+  Asleep, Chemistry, Enterprise, CloudUpload, Dashboard, DataBase, Light, Login as LoginIcon, Logout, Map, Notification, Reset, Task, UserAvatar, UserProfile,
 } from '@carbon/icons-react';
 import { fetchConfig } from '../db/http';
 import { datasetRepository } from '../db/repository';
@@ -24,6 +24,7 @@ const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role; sig
   { to: '/catalogue', label: 'Data catalogue', icon: DataBase },
   { to: '/coverage', label: 'Coverage map', icon: Map },
   { to: '/requests', label: 'Data requests', icon: Task, role: 'publisher', signedInOnly: true },
+  { to: '/organisation', label: 'Organisation', icon: Enterprise, role: 'orgAdmin', signedInOnly: true },
   { to: '/notifications', label: 'Notifications', icon: Notification, signedInOnly: true },
 ];
 

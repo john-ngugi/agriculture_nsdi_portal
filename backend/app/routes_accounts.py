@@ -4,12 +4,14 @@ import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from . import notify
 from .config import get_settings
 from .models import ApiKey, User, UserSession
 from .notify import iso
+from .organisations import ensure_organisation, leave, official_name
 from .schemas import ApiKeyIn, LoginIn, PasswordIn, ProfileIn, RegisterIn, UserAdminIn
 from .security import (
     COOKIE, PASSWORD_RULES, Admin, AnyCaller, Db, SignedIn, has_role, hash_password, now, password_ok, require_same_origin,
@@ -17,6 +19,8 @@ from .security import (
 )
 
 router = APIRouter(prefix="/api")
+
+MAX_ACTIVE_KEYS = 4  # per person; MAX_API_KEYS in src/types/auth.ts
 
 
 def user_out(u: User) -> dict:
@@ -78,22 +82,28 @@ def register(body: RegisterIn, db: Db) -> dict:
     if not password_ok(body.password):
         raise HTTPException(400, PASSWORD_RULES)
     user = User(
-        id=str(uuid.uuid4()), email=body.email.lower(), name=body.name, organisation=body.organisation, organisation_verified=False,
+        id=str(uuid.uuid4()), email=body.email.lower(), name=body.name, organisation=official_name(db, body.organisation), organisation_verified=False,
         role=body.role, password_hash=hash_password(body.password), created_at=now(), notification_prefs={},
     )
     db.add(user)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         raise HTTPException(409, "An account with this email already exists.") from None
+    notify.join_requested(db, user)
+    db.commit()
     return user_out(user)
 
 
 @router.put("/account/profile")
 def update_profile(body: ProfileIn, user: SignedIn, db: Db) -> dict:
-    if body.organisation != user.organisation:
-        user.organisation_verified = False
-    user.name, user.organisation, user.position, user.phone = body.name, body.organisation, body.position or None, body.phone or None
+    organisation = official_name(db, body.organisation)
+    changed = organisation != user.organisation
+    if changed:
+        leave(db, user)
+    user.name, user.organisation, user.position, user.phone = body.name, organisation, body.position or None, body.phone or None
+    if changed:
+        notify.join_requested(db, user)
     db.commit()
     return user_out(user)
 
@@ -123,6 +133,11 @@ def create_key(body: ApiKeyIn, user: SignedIn, db: Db) -> dict:
     """Returns the key itself exactly once; only its hash is stored."""
     if "datasets:write" in body.scopes and not has_role(user, "publisher"):
         raise HTTPException(403, "The datasets:write scope needs the Data provider role.")
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())  # two requests at once can't both pass the limit
+    active = select(func.count()).select_from(ApiKey).where(
+        ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None), or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > now()))
+    if (db.scalar(active) or 0) >= MAX_ACTIVE_KEYS:
+        raise HTTPException(409, f"You already have {MAX_ACTIVE_KEYS} active API keys. Revoke one first.")
     secret = f"acop_{secrets.token_urlsafe(24)}"
     key = ApiKey(
         id=str(uuid.uuid4()), user_id=user.id, name=body.name, prefix=secret[:12], key_hash=sha256(secret),
@@ -156,10 +171,18 @@ def update_user(user_id: str, body: UserAdminIn, admin: Admin, db: Db) -> dict:
     if not user:
         raise HTTPException(404, "User not found.")
     if body.role and user.id == admin.id and body.role != "admin":
-        raise HTTPException(400, "You can't remove your own administrator role.")
+        raise HTTPException(400, "You can't remove your own superadmin role.")
+    if body.organisationVerified is False:
+        leave(db, user)
+    elif body.organisationVerified and not user.organisation_verified:
+        if not user.organisation:
+            raise HTTPException(400, "This person hasn't entered an organisation.")
+        user.organisation = ensure_organisation(db, user.organisation).name
+        user.organisation_verified = True
+        notify.membership_confirmed(db, user, user.organisation)
     if body.role:
+        if body.role == "orgAdmin" and not user.organisation_verified:
+            raise HTTPException(400, "Confirm the person's organisation before making them its administrator.")
         user.role = body.role
-    if body.organisationVerified is not None:
-        user.organisation_verified = body.organisationVerified
     db.commit()
     return user_out(user)
