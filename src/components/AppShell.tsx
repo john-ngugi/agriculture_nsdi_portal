@@ -28,8 +28,28 @@ const NAV: { to: string; label: string; icon: typeof Dashboard; role?: Role; sig
   { to: '/notifications', label: 'Notifications', icon: Notification, signedInOnly: true },
 ];
 
+// Carbon's lg breakpoint: from here up the side menu sits beside the content instead of over it
+const WIDE = '(min-width: 66rem)';
+const NAV_COLLAPSED_KEY = 'agric-cop.nav-collapsed';
+
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const onChange = () => setWide(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return wide;
+}
+
 export default function AppShell() {
+  // expanded: the overlay menu on small screens; collapsed: the docked menu hidden on wide screens (remembered)
   const [expanded, setExpanded] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_COLLAPSED_KEY) === 'true');
+  const wide = useWide();
+  const navOpen = wide ? !collapsed : expanded;
+  useEffect(() => localStorage.setItem(NAV_COLLAPSED_KEY, String(collapsed)), [collapsed]);
   const [userOpen, setUserOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -73,10 +93,11 @@ export default function AppShell() {
       <Header aria-label="Agric CoP">
         <SkipToContent />
         <HeaderMenuButton
-          aria-label={expanded ? 'Close menu' : 'Open menu'}
-          isActive={expanded}
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded}
+          aria-label={navOpen ? 'Close menu' : 'Open menu'}
+          isActive={navOpen}
+          isCollapsible
+          onClick={() => (wide ? setCollapsed((v) => !v) : setExpanded((v) => !v))}
+          aria-expanded={navOpen}
         />
         <HeaderName href="/" prefix="Agric" onClick={(e: React.MouseEvent) => go(e, '/')}>
           CoP
@@ -194,7 +215,7 @@ export default function AppShell() {
           </HeaderPanel>
         )}
 
-        <SideNav className={`app-nav ${zone}`} aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
+        <SideNav className={`app-nav ${collapsed ? 'app-nav--collapsed' : ''} ${zone}`} aria-label="Side navigation" expanded={expanded} isPersistent onOverlayClick={() => setExpanded(false)}>
           <SideNavItems>
             {NAV.filter((n) => (n.signedInOnly ? hasRole(user, n.role ?? 'viewer') : !n.role || !user || hasRole(user, n.role))).map(({ to, label, icon }) => (
               <SideNavLink key={to} href={to} renderIcon={icon} isActive={isActive(to)} onClick={(e: React.MouseEvent) => go(e, to)}>

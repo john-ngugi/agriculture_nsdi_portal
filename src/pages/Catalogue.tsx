@@ -5,6 +5,7 @@ import {
   TableRow, TableToolbar, TableToolbarContent, TableToolbarSearch,
 } from '@carbon/react';
 import { CloudUpload } from '@carbon/icons-react';
+import { useAuth } from '../auth';
 import { useDatasets } from '../db/useDatasets';
 import { formatBytes, formatDate } from '../lib/format';
 import { DATA_TYPE_LABEL, PROTOCOLS_FOR, SERVICES, dataTypeOf, type DataType } from '../lib/services';
@@ -44,7 +45,11 @@ export default function Catalogue() {
   const [text, setText] = useState('');
   const [structure, setStructure] = useState(ALL);
   const [licence, setLicence] = useState(ALL);
-  const [status, setStatus] = useState(ALL);
+  const [chosenStatus, setStatus] = useState(ALL);
+  // Visitors who aren't signed in only ever see published records, so status is shown to signed-in people only
+  const { user } = useAuth();
+  const status = user ? chosenStatus : ALL;
+  const headers = user ? HEADERS : HEADERS.filter((h) => h.key !== 'status');
   const [topic, setTopic] = useState(ALL);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -105,9 +110,9 @@ export default function Catalogue() {
       )}
 
       {loading && !data.length ? (
-        <DataTableSkeleton headers={HEADERS} rowCount={8} />
+        <DataTableSkeleton headers={headers} rowCount={8} />
       ) : (
-        <DataTable rows={rows} headers={HEADERS} isSortable>
+        <DataTable rows={rows} headers={headers} isSortable>
           {({ rows, headers, getTableProps, getHeaderProps, getRowProps, getTableContainerProps }) => (
             <TableContainer
               title={`${data.length} dataset${data.length === 1 ? '' : 's'}`}
@@ -134,9 +139,11 @@ export default function Catalogue() {
                     <Dropdown id="f-topic" titleText="" hideLabel label="Topic" type="inline" items={TOPIC_ITEMS}
                       itemToString={(i) => (i ? `Topic: ${i.label}` : '')} selectedItem={topic}
                       onChange={({ selectedItem }) => { setTopic(selectedItem ?? ALL); setPage(1); }} />
-                    <Dropdown id="f-status" titleText="" hideLabel label="Status" type="inline" items={STATUS_ITEMS}
-                      itemToString={(i) => (i ? `Status: ${i.label}` : '')} selectedItem={status}
-                      onChange={({ selectedItem }) => { setStatus(selectedItem ?? ALL); setPage(1); }} />
+                    {user && (
+                      <Dropdown id="f-status" titleText="" hideLabel label="Status" type="inline" items={STATUS_ITEMS}
+                        itemToString={(i) => (i ? `Status: ${i.label}` : '')} selectedItem={status}
+                        onChange={({ selectedItem }) => { setStatus(selectedItem ?? ALL); setPage(1); }} />
+                    )}
                   </div>
                   <Button renderIcon={CloudUpload} onClick={() => navigate('/upload')}>
                     Upload dataset
@@ -178,7 +185,7 @@ export default function Catalogue() {
                   })}
                   {!rows.length && (
                     <TableRow>
-                      <TableCell colSpan={HEADERS.length}>No datasets match the current filters.</TableCell>
+                      <TableCell colSpan={headers.length}>No datasets match the current filters.</TableCell>
                     </TableRow>
                   )}
                 </TableBody>
