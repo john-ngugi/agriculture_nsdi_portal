@@ -120,6 +120,135 @@ a short prefix are stored. Clients send it as `X-API-Key`.
 > Passwords are hashed with Argon2id and sessions are HTTP-only cookies. API keys work for the catalogue API;
 > the gateway in front of GeoServer / pygeoapi must still check them for the OGC services.
 
+## API reference
+
+The portal's own REST API (FastAPI, `backend/app/routes_*.py`). Every path starts with `/api`. With `manage.py dev`
+it is reached through the web app at `http://localhost:5173/api` (Vite forwards it to `127.0.0.1:8010`). The interactive
+docs are at `/api/docs` and the OpenAPI schema at `/api/openapi.json`. The OGC services (WMS, WCS, WFS, OGC API) are
+separate and are described under *Distribution* above.
+
+**Conventions**
+
+- JSON in and out, with camelCase field names. Request bodies are validated; unknown values are refused.
+- Errors are `{"detail": "One readable message."}` with a standard status: `400` bad input, `401` not signed in or bad
+  key, `403` not allowed, `404` not found (records you may not see are also `404`), `409` the record changed or
+  already exists, `410` expired, `413` too large, `422` invalid field.
+- Times are ISO 8601 in UTC. Identifiers are UUIDs.
+
+**Authentication**
+
+| Method | How | Where it works |
+|---|---|---|
+| None | | Public endpoints, and published datasets only |
+| Session cookie | `POST /api/auth/login` sets the HTTP-only `agric_cop_session` cookie (8 hours; until the browser closes unless `remember` is true). Requests that change data must come from the portal's own origin | Everything, limited by role |
+| API key | Header `X-API-Key: <key>`, created under *Account → API keys* or `POST /api/account/keys` | Only the endpoints that list a scope below. Every other signed-in endpoint refuses keys |
+
+A key acts as the person who created it: their role still applies, and the key's scopes narrow it further.
+Scopes: `catalogue:read`, `services:read`, `datasets:write` (data providers and above) and `processes:execute`
+(used by the OGC processing services).
+
+In the tables, **Who** is the lowest role that can call the endpoint (roles include those below them; see
+*Accounts, roles and API keys*). *Org admin* means an organisational admin confirmed in that organisation, or a superadmin.
+
+### Accounts and sessions
+
+| Method and path | Who | What it does |
+|---|---|---|
+| `POST /auth/register` | Public | Create an account. Body: `email`, `password`, `name`, `organisation`, `role` (`viewer` or `publisher`). Passwords need 10+ characters with upper- and lower-case letters, a number and a symbol |
+| `POST /auth/login` | Public | Body: `email`, `password`, `remember`. Sets the session cookie and returns the user. Repeated failures are throttled |
+| `POST /auth/logout` | Public | Ends the session |
+| `GET /auth/me` | Public | The signed-in user, or `null` |
+| `PUT /account/profile` | Signed in | Body: `name`, `organisation`, `position`, `phone`. Changing organisation needs a new confirmation by its admins |
+| `PUT /account/password` | Signed in | Body: `current`, `next` |
+| `GET /account/keys` | Signed in | Your API keys (prefix, scopes, expiry, last use; never the key itself) |
+| `POST /account/keys` | Signed in | Body: `name`, `scopes`, `expiresInDays` (optional, 1–3650). Returns `{key, secret}`: `secret` is the full key, shown only this once. At most 4 active keys |
+| `DELETE /account/keys/{key_id}` | Signed in | Revoke one of your keys |
+| `GET /users` | Superadmin | All users |
+| `PATCH /users/{user_id}` | Superadmin | Body: `role`, `organisationVerified` |
+
+### Datasets
+
+| Method and path | Who | Key scope | What it does |
+|---|---|---|---|
+| `GET /datasets` | Public | `catalogue:read` | Datasets you may see. Filters (query string): `text`, `format` (`GPKG`, `GeoTIFF`, `Shapefile`, `GeoJSON`, `CSV`, `XLSX`), `dataType` (`raster`, `vector`), `topic`, `publication` (`draft`, `pendingReview`, `published`, `rejected`), `licence`, `bbox` (`west,south,east,north` in degrees) |
+| `GET /datasets/{dataset_id}` | Public | `catalogue:read` | One dataset with its full ISO 19115 metadata |
+| `GET /datasets/{dataset_id}/map` | Public | `services:read` | The data simplified for the map: shapes without attributes, or where to place a picture |
+| `GET /datasets/{dataset_id}/map.png` | Public | `services:read` | The raster picture for the map |
+| `POST /datasets` | Data provider | `datasets:write` | Upload. Multipart form: `record` (JSON: `id`, `metadata`, `format`, `fileName`, `technical`, `publication` = `draft` or `pendingReview`, `attributes`; see `src/types/iso19115.ts`) and one or more `files`. Non-superadmins upload for their own organisation |
+| `PATCH /datasets/{dataset_id}/status` | Data provider | `datasets:write` | Body: `status`. Owners send `draft` or `rejected` records to `pendingReview`; org admins move `pendingReview` to `published` or `rejected` |
+| `DELETE /datasets/{dataset_id}` | Data provider | `datasets:write` | Owners delete their unpublished records; org admins delete any of the organisation's records |
+
+*Public* endpoints return only published records to anonymous callers. Signed in, you also see your own records and,
+as a confirmed data provider, your organisation's.
+
+### Organisations
+
+| Method and path | Who | What it does |
+|---|---|---|
+| `GET /organisations` | Public | All organisations with their branding |
+| `POST /organisations` | Superadmin | Body: `name` |
+| `PUT /organisations/{organisation_id}` | Org admin | Branding. Body: `description`, `website`, `accent` (`#rrggbb`) |
+| `PUT /organisations/{organisation_id}/logo` | Org admin | The request body is the PNG or JPEG itself, under 512 KB |
+| `GET /organisations/{organisation_id}/logo` | Public | The logo |
+| `DELETE /organisations/{organisation_id}/logo` | Org admin | Remove the logo |
+| `GET /organisations/{organisation_id}/members` | Org admin | Members, including people waiting for confirmation |
+| `PATCH /organisations/{organisation_id}/members/{user_id}` | Org admin | Confirm a member, and optionally set `role` (`viewer`, `publisher`, `orgAdmin`) |
+| `DELETE /organisations/{organisation_id}/members/{user_id}` | Org admin | Remove someone. Their account stays, as a data user with no organisation |
+| `GET /organisations/{organisation_id}/invitations` | Org admin | Invitations and their state (`open`, `accepted`, `cancelled`, `expired`) |
+| `POST /organisations/{organisation_id}/invitations` | Org admin | Body: `email`, `role`. Returns a single-use link, valid for 14 days, shown once |
+| `DELETE /organisations/{organisation_id}/invitations/{invitation_id}` | Org admin | Cancel an invitation |
+| `POST /invitations/lookup` | Public | Body: `token`. What the invitation is for |
+| `POST /invitations/accept` | Public | Body: `token`, plus `name` and `password` to create a new account. Someone already signed in must use the invited email |
+| `GET /organisations/{organisation_id}/announcements` | Org admin | The organisation's announcements |
+| `POST /organisations/{organisation_id}/announcements` | Org admin | Body: `type` (`News`, `Event`, `Notice`), `title`, `body`, `link` (an in-app path), `important`, `publishAt` (to schedule) |
+| `PUT /organisations/{organisation_id}/announcements/{announcement_id}` | Org admin | Edit an announcement (same body) |
+| `POST /organisations/{organisation_id}/announcements/{announcement_id}/withdraw` | Org admin | Withdraw an announcement |
+
+### Raw data requests
+
+| Method and path | Who | What it does |
+|---|---|---|
+| `POST /requests` | Signed in | Body: `datasetId`, `requester` (`organisation`, `position`, `phone`), `purposeCategory`, `purpose`, `projectTitle`, `area` (`scope`: `all` or `counties`, with `counties`), `format`, `neededBy`, `acceptedTerms: true`. One open request per person per dataset |
+| `GET /requests/mine` | Signed in | Requests you made |
+| `GET /requests/inbox` | Signed in | Requests you can act on as data owner: for your own uploads and, as a confirmed data provider, your organisation's datasets (all of them for superadmins) |
+| `POST /requests/{request_id}/transition` | Signed in | Body: `status`, `note`. The data owner moves `submitted` → `inReview`, `moreInfo`, `approved` or `rejected`. The requester answers `moreInfo` with `inReview`, or `withdrawn`. A note is required for `moreInfo` and `rejected` |
+| `POST /requests/{request_id}/deliver` | Data owner | Multipart form: optional `note` and `file`. Without a file the stored upload is sent, which is allowed only when the whole dataset was requested |
+| `GET /requests/{request_id}/download` | Requester or data owner | The delivered data, for 30 days after delivery |
+
+Nobody can decide on their own request. Requests you're not part of return `404`.
+
+### Notifications
+
+| Method and path | Who | What it does |
+|---|---|---|
+| `GET /notifications` | Signed in | Your messages |
+| `PUT /notifications/read` | Signed in | Body: `ids`, `read` (true or false) |
+| `GET /notifications/preferences` | Signed in | Which categories you receive |
+| `PUT /notifications/preferences` | Signed in | Body: `announcement`, `dataset`, `review`, `request` (true or false) |
+
+### Server and demo
+
+| Method and path | Who | What it does |
+|---|---|---|
+| `GET /config` | Public | `{"demoMode": true}` or `false` |
+| `POST /demo/reset` | Superadmin, demo mode only | Replace every dataset with the original samples |
+| `POST /demo/synthetic?n=1000` | Superadmin, demo mode only | Add `n` (1–5000) synthetic records for load testing |
+
+### Examples
+
+```bash
+# Published raster datasets that touch Nairobi, without signing in
+curl "http://localhost:5173/api/datasets?dataType=raster&bbox=36.6,-1.45,37.1,-1.15"
+
+# The same with an API key (scope catalogue:read)
+curl -H "X-API-Key: $AGRIC_COP_KEY" "http://localhost:5173/api/datasets?text=rainfall"
+
+# Sign in with a cookie, then list your requests
+curl -c cookies.txt -H "Content-Type: application/json" \
+  -d '{"email":"you@example.org","password":"…"}' http://localhost:5173/api/auth/login
+curl -b cookies.txt http://localhost:5173/api/requests/mine
+```
+
 ## Messages and notifications
 
 Platform news is automatic: nobody writes it. It goes through one pipeline:
