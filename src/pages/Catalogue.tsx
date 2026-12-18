@@ -61,6 +61,9 @@ export default function Catalogue() {
     licence: licence.id || undefined,
   });
   const byId = new Map(data.map((d) => [d.id, d]));
+  const filtered = !!(text || structure.id || status.id || topic.id || licence.id);
+  const emptyText = filtered ? 'No datasets match the current filters.'
+    : user ? 'No datasets yet. Upload the first one from “Upload dataset”.' : 'No published datasets yet.';
   // Back to page 1 whenever the result set changes size
   const lastPage = Math.max(1, Math.ceil(data.length / pageSize));
   const current = Math.min(page, lastPage);
@@ -185,7 +188,7 @@ export default function Catalogue() {
                   })}
                   {!rows.length && (
                     <TableRow>
-                      <TableCell colSpan={headers.length}>No datasets match the current filters.</TableCell>
+                      <TableCell colSpan={headers.length} className="table-empty">{emptyText}</TableCell>
                     </TableRow>
                   )}
                 </TableBody>

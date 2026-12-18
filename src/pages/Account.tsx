@@ -266,7 +266,7 @@ function ApiKeys() {
                 })}
                 {!rows.length && (
                   <TableRow>
-                    <TableCell colSpan={headers.length}>You have no API keys yet.</TableCell>
+                    <TableCell colSpan={headers.length} className="table-empty">You have no API keys yet.</TableCell>
                   </TableRow>
                 )}
               </TableBody>

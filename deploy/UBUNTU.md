@@ -358,5 +358,7 @@ Map previews (`map1` folders) are left out: they are rebuilt in the local cache 
 | Reset emails don't arrive | `docker compose exec api python manage.py send-test-email you@example.org` shows the mail server's answer; then check the spam folder and SPF/DKIM (step 8.3) |
 | Reset links point to the wrong address | Set `PUBLIC_URL` in `.env`, then `docker compose up -d` |
 | API exits with "Refusing to start in production: this database was used in demo mode" | The database holds the demo accounts (public passwords) or sample data. Production needs a database that never ran in demo mode: `docker compose down`, `sudo rm -rf /agric_cop/pgdata && sudo mkdir /agric_cop/pgdata` (this deletes the database), `docker compose up -d`, then steps 6–7 again |
+| Status card shows a map service as "Down" | `docker compose logs api | grep -i status` gives the reason. The API must reach `VITE_OGC_BASE_URL` / `VITE_OGC_API_URL` from the server itself (through the proxy if there is one) |
+| Status card shows map services as "Not configured" | `VITE_OGC_BASE_URL` / `VITE_OGC_API_URL` are empty in `.env`. Set them, then `docker compose up -d --build` |
 | `/api/docs` returns 404 | The interactive API docs are off in production. Set `API_DOCS=true` in `.env` to serve them |
 | Large uploads fail at the proxy | Raise `MAX_UPLOAD_MB` in `.env`, then `docker compose up -d` |

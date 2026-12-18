@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     smtp_timeout: float = 20.0
     mail_from: str = "Agric CoP <no-reply@localhost>"
     password_reset_minutes: int = 60
+    # The map servers, for the dashboard's service status (same values as VITE_OGC_BASE_URL / VITE_OGC_API_URL).
+    # Empty: shown as "Not configured".
+    ogc_base_url: str | None = None
+    ogc_api_url: str | None = None
 
     @property
     def production(self) -> bool:

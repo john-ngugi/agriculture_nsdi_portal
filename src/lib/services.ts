@@ -77,10 +77,10 @@ export const PROCESSING_FOR: Record<DataType, ServiceProtocol[]> = {
   vector: [],
 };
 
-export const OGC_BASE = (import.meta.env.VITE_OGC_BASE_URL as string | undefined) ?? 'https://datahub.example.ke/geoserver';
-export const OGC_API = (import.meta.env.VITE_OGC_API_URL as string | undefined) ?? 'https://datahub.example.ke/ogcapi';
+export const OGC_BASE = (import.meta.env.VITE_OGC_BASE_URL as string | undefined) || 'https://datahub.example.ke/geoserver';
+export const OGC_API = (import.meta.env.VITE_OGC_API_URL as string | undefined) || 'https://datahub.example.ke/ogcapi';
 export const WORKSPACE = 'datahub';
-/** True once real server URLs are configured; until then service health is simulated */
+/** True once real server URLs are configured */
 export const OGC_CONFIGURED = !!import.meta.env.VITE_OGC_BASE_URL || !!import.meta.env.VITE_OGC_API_URL;
 
 /** Service-level URL used for health checks (capabilities document / landing page) */

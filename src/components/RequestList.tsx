@@ -116,7 +116,7 @@ export default function RequestList({ title, description, requests, counterpart,
               })}
               {!tableRows.length && (
                 <TableRow>
-                  <TableCell colSpan={headers.length + 1}>{requests.length ? 'No requests with this status.' : emptyText}</TableCell>
+                  <TableCell colSpan={headers.length + 1} className="table-empty">{requests.length ? 'No requests with this status.' : emptyText}</TableCell>
                 </TableRow>
               )}
             </TableBody>

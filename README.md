@@ -247,6 +247,7 @@ Nobody can decide on their own request. Requests you're not part of return `404`
 | Method and path | Who | What it does |
 |---|---|---|
 | `GET /config` | Public | `{"demoMode": true}` or `false` |
+| `GET /status` | Public | The dashboard's *Service status* card: portal API, database, file storage, mail server and each OGC service (`operational`, `degraded`, `down` or `notConfigured`, with response time). Checked by the server, so cross-site rules don't affect it; results are shared for 30 seconds and failure details go to the log only |
 | `GET /health` | Public | `{"status", "database", "storage"}`: `200` when both are available, otherwise `503` (used by the Docker healthcheck) |
 | `POST /demo/reset` | Superadmin, demo mode only (404 otherwise) | Replace every dataset with the original samples |
 | `POST /demo/synthetic?n=1000` | Superadmin, demo mode only (404 otherwise) | Add `n` (1–5000) synthetic records for load testing |
@@ -345,6 +346,7 @@ backend/
   Dockerfile             API image
   app/models.py          Tables
   app/security.py        Passwords, sessions, API keys, roles
+  app/status.py          Service checks behind the dashboard's status card
   app/mail.py            Outgoing email over SMTP (password resets); logged only when SMTP_HOST is unset
   app/routes_*.py        Accounts, datasets, data requests, notifications
   app/organisations.py   Organisation names and membership rules

@@ -121,6 +121,9 @@ export default function CsvMapper({ table, mapping, onMapping, analysis, error }
                 </TableRow>
               );
             })}
+            {!table.fields.length && (
+              <TableRow><TableCell colSpan={5} className="table-empty">No columns found. Check that the file has a header row.</TableCell></TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>

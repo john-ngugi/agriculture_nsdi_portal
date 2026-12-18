@@ -46,6 +46,7 @@ export default function SheetPicker({ workbook, sheet, headerRow, onSheet, onHea
           }}
         />
       </div>
+      {!rows.length && <p className="table-empty">This sheet is empty. Choose another sheet.</p>}
       {rows.length > 0 && (
         <TableContainer title="First rows of the sheet" description="The highlighted row is used as the column names.">
           <Table size="xs" aria-label="Sheet preview">

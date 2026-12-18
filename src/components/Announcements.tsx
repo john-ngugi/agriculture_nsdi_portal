@@ -115,7 +115,7 @@ export default function Announcements({ organisationId }: { organisationId: stri
                 </TableRow>
               );
             })}
-            {!rows.length && <TableRow><TableCell colSpan={5}>No announcements yet.</TableCell></TableRow>}
+            {!rows.length && <TableRow><TableCell colSpan={5} className="table-empty">No announcements yet.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>

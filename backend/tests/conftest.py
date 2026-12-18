@@ -48,7 +48,7 @@ def database(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def fresh_data(database):
-    from app import storage
+    from app import status, storage
     from app.routes_accounts import reset_throttle
     from app.security import throttle
     from app.seed import seed_demo
@@ -56,6 +56,7 @@ def fresh_data(database):
     throttle._failures.clear()
     reset_throttle._failures.clear()
     storage.forget_check()
+    status.forget()
     with Session(get_engine()) as db:
         tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
         db.execute(text(f"TRUNCATE {tables} CASCADE"))

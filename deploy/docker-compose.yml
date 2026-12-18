@@ -49,6 +49,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-Agric CoP <no-reply@localhost>}
       PASSWORD_RESET_MINUTES: ${PASSWORD_RESET_MINUTES:-60}
+      # Map servers checked for the dashboard's service status (the same addresses the web app is built with)
+      OGC_BASE_URL: ${VITE_OGC_BASE_URL:-}
+      OGC_API_URL: ${VITE_OGC_API_URL:-}
       # Uploaded files: the NAS share. Nothing is written there unless it holds the marker with STORAGE_ID.
       STORAGE_DIR: /data
       STORAGE_ID: ${STORAGE_ID:?Set STORAGE_ID in deploy/.env}

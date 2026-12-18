@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from . import routes_accounts, routes_datasets, routes_notifications, routes_organisations, routes_requests, storage
+from . import routes_accounts, routes_datasets, routes_notifications, routes_organisations, routes_requests, status, storage
 from .config import get_settings
 from .db import get_engine
 
@@ -45,6 +45,12 @@ for module in (routes_accounts, routes_organisations, routes_datasets, routes_re
 @app.get("/api/config")
 def config() -> dict:
     return {"demoMode": get_settings().demo_mode}
+
+
+@app.get("/api/status")
+def service_status() -> dict:
+    """Public: what the dashboard's status card shows. Checked by the server, at most every 30 seconds."""
+    return status.current()
 
 
 @app.get("/api/health")

@@ -176,13 +176,12 @@ function Members({ org, me }: { org: Org; me: User }) {
                 </TableRow>
               );
             })}
-            {!members.length && <TableRow><TableCell colSpan={5}>No members yet. Invite the first one.</TableCell></TableRow>}
+            {!members.length && <TableRow><TableCell colSpan={5} className="table-empty">No members yet. Invite the first one.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>
 
-      {open.length > 0 && (
-        <TableContainer title="Open invitations" style={{ marginTop: 32 }}>
+      <TableContainer title="Open invitations" style={{ marginTop: 32 }}>
           <Table aria-label="Open invitations">
             <Head columns={['Email', 'Role', 'Invited by', 'Valid until', '']} />
             <TableBody>
@@ -197,10 +196,12 @@ function Members({ org, me }: { org: Org; me: User }) {
                   </TableCell>
                 </TableRow>
               ))}
+              {!open.length && (
+                <TableRow><TableCell colSpan={5} className="table-empty">No open invitations. Use “Invite member” to add someone.</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </TableContainer>
-      )}
 
       <Modal
         open={!!inviting}
@@ -284,7 +285,7 @@ function Approvals({ org }: { org: Org }) {
                 </TableCell>
               </TableRow>
             ))}
-            {!rows.length && <TableRow><TableCell colSpan={5}>Nothing is waiting for approval.</TableCell></TableRow>}
+            {!rows.length && <TableRow><TableCell colSpan={5} className="table-empty">Nothing is waiting for approval.</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>
@@ -340,7 +341,7 @@ function Branding({ org }: { org: Org }) {
 }
 
 function AllUsers({ me }: { me: User }) {
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<User[] | null>(null);
   const [error, setError] = useState<string>();
   const [promoting, setPromoting] = useState<User | null>(null);
   const load = useCallback(() => organisationRepository.allUsers().then(setUsers, (e) => setError(message(e))), []);
@@ -354,11 +355,14 @@ function AllUsers({ me }: { me: User }) {
   return (
     <>
       {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
-      <TableContainer title="All users" description={`${users.length} accounts across all organisations`}>
+      <TableContainer title="All users" description={users ? `${users.length} accounts across all organisations` : 'Loading…'}>
         <Table aria-label="All users">
           <Head columns={['Name', 'Email', 'Organisation', 'Role']} />
           <TableBody>
-            {users.map((u) => (
+            {!users?.length && (
+              <TableRow><TableCell colSpan={4} className="table-empty">{users ? 'No accounts yet.' : 'Loading…'}</TableCell></TableRow>
+            )}
+            {users?.map((u) => (
               <TableRow key={u.id}>
                 <TableCell>{u.name}{u.id === me.id ? ' (you)' : ''}</TableCell>
                 <TableCell>{u.email}</TableCell>

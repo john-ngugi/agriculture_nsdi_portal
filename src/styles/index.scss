@@ -125,6 +125,10 @@ body {
   }
 }
 
+.panel--spaced {
+  margin-block: $spacing-05;
+}
+
 .panel {
   background: $layer-01;
   padding: $spacing-05;
@@ -812,6 +816,22 @@ body {
     font-weight: 400;
   }
 
+  &__groups {
+    display: grid;
+    gap: $spacing-05;
+    align-items: start;
+
+    @container (min-width: 50rem) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  &__group {
+    @include type-style('label-01');
+    color: $text-secondary;
+    margin-bottom: $spacing-03;
+  }
+
   &__list {
     display: grid;
     gap: 1px;
@@ -846,6 +866,7 @@ body {
     &--ok svg { fill: $support-success; }
     &--warn svg { fill: $support-warning; }
     &--down svg { fill: $support-error; }
+    &--none svg { fill: $icon-secondary; }
   }
 
   &__name {
@@ -1252,4 +1273,43 @@ body {
       max-width: none;
     }
   }
+}
+
+// ---------- Empty states (charts and panels with no data yet) ----------
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-03;
+  padding: $spacing-07 $spacing-05;
+  text-align: center;
+  border: 1px dashed $border-subtle-01;
+  background: $layer-01;
+
+  svg {
+    fill: $icon-secondary;
+  }
+
+  &__title {
+    @include type-style('heading-compact-01');
+  }
+
+  &__text {
+    @include type-style('body-compact-01');
+    color: $text-secondary;
+    max-width: 28rem;
+  }
+}
+
+.table-empty {
+  color: $text-secondary;
+  text-align: center;
+  padding-block: $spacing-06 !important;
+}
+
+.panel__empty-note {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+  margin-top: $spacing-03;
 }

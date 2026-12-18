@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Button, DataTable, SkeletonText, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@carbon/react';
-import { Api, CloudUpload, DataBase, Map as MapIcon, Report, Time } from '@carbon/icons-react';
+import { Api, ChartArea, ChartPie, CloudUpload, DataBase, Map as MapIcon, Report, Time } from '@carbon/icons-react';
 import { AreaChart, DonutChart, SimpleBarChart, ScaleTypes } from '@carbon/charts-react';
 import { useDatasets } from '../db/useDatasets';
 import { countyCoverage, kenyaCoveragePercent } from '../lib/coverage';
@@ -13,6 +13,8 @@ import { TOPIC_CATEGORIES, type DatasetRecord } from '../types/iso19115';
 import ExtentMap, { FOOTPRINT_LIMIT, TypeLegend, useTypeColors } from '../components/ExtentMap';
 import { DataTypeTag, ServiceTags, StatusTag } from '../components/StatusTag';
 import ServiceStatusPanel from '../components/ServiceStatusPanel';
+import EmptyState from '../components/EmptyState';
+import { useAuth } from '../auth';
 import { useChartTheme } from '../theme';
 
 const topicLabel = (code: string) => TOPIC_CATEGORIES.find((t) => t.code === code)?.label ?? code;
@@ -20,7 +22,15 @@ const TYPES: DataType[] = ['raster', 'vector'];
 
 export default function Dashboard() {
   const { data, loading } = useDatasets();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  // Visitors who aren't signed in only ever see published datasets
+  const none = user ? 'No datasets yet' : 'No published datasets yet';
+  const firstUpload = user ? 'Charts fill in as datasets are uploaded.' : 'Charts fill in as datasets are published.';
+  /** Skeleton while loading, a placeholder when there is nothing to draw, otherwise the chart */
+  const chart = (hasData: boolean, title: string, icon: Parameters<typeof EmptyState>[0]['icon'], draw: () => React.ReactNode) =>
+    loading ? <div className="empty-state" style={{ minHeight: 320 }}><SkeletonText paragraph lineCount={4} /></div>
+      : hasData ? draw() : <EmptyState title={title} text={firstUpload} icon={icon} />;
   const chartTheme = useChartTheme();
   const typeColors = useTypeColors();
   const typeScale = Object.fromEntries(TYPES.map((t) => [DATA_TYPE_LABEL[t], typeColors[t]]));
@@ -129,12 +139,13 @@ export default function Dashboard() {
             <span>Spatial coverage of Kenya</span>
           </div>
           <ExtentMap datasets={data} counties={stats.counties} height={520} />
-          {data.length <= FOOTPRINT_LIMIT && <TypeLegend />}
+          {!loading && !data.length && <p className="panel__empty-note">{none}: dataset footprints appear on this map once they are added.</p>}
+          {!!data.length && data.length <= FOOTPRINT_LIMIT && <TypeLegend />}
         </section>
 
         <section className="panel">
           <div className="panel__title">Datasets by data type</div>
-          <DonutChart
+          {chart(data.length > 0, none, ChartPie, () => <DonutChart
             data={stats.byType.map((f) => ({ group: f.group, value: f.count }))}
             options={{
               ...common,
@@ -144,17 +155,12 @@ export default function Dashboard() {
               color: { scale: typeScale },
               legend: { alignment: 'center' },
             }}
-          />
-        </section>
-
-        <section className="panel">
-          <div className="panel__title">Service status</div>
-          <ServiceStatusPanel />
+          />)}
         </section>
 
         <section className="panel">
           <div className="panel__title">Datasets by ISO topic category</div>
-          <SimpleBarChart
+          {chart(stats.byTopic.length > 0, data.length ? 'No topic categories recorded' : none, undefined, () => <SimpleBarChart
             data={stats.byTopic}
             options={{
               ...common,
@@ -167,12 +173,12 @@ export default function Dashboard() {
               color: { scale: Object.fromEntries(stats.byTopic.map((t) => [t.group, typeColors.raster])) },
               legend: { enabled: false },
             }}
-          />
+          />)}
         </section>
 
         <section className="panel panel--wide">
           <div className="panel__title">Catalogue growth</div>
-          <AreaChart
+          {chart(stats.growth.length > 0, none, ChartArea, () => <AreaChart
             data={stats.growth}
             options={{
               ...common,
@@ -186,16 +192,23 @@ export default function Dashboard() {
               legend: { enabled: false },
               curve: 'curveStepAfter',
             }}
-          />
+          />)}
         </section>
       </div>
 
-      <RecentTable data={data.slice(0, 6)} onOpen={(id) => navigate(`/datasets/${id}`)} />
+      <section className="panel panel--wide panel--spaced">
+        <div className="panel__title">Service status</div>
+        <ServiceStatusPanel />
+      </section>
+
+      <RecentTable data={data.slice(0, 6)} loading={loading} empty={`${none}.`} onOpen={(id) => navigate(`/datasets/${id}`)} />
     </>
   );
 }
 
-function RecentTable({ data, onOpen }: { data: DatasetRecord[]; onOpen: (id: string) => void }) {
+function RecentTable({ data, loading, empty, onOpen }: {
+  data: DatasetRecord[]; loading: boolean; empty: string; onOpen: (id: string) => void;
+}) {
   const byId = new Map(data.map((d) => [d.id, d]));
   return (
     <DataTable
@@ -238,6 +251,13 @@ function RecentTable({ data, onOpen }: { data: DatasetRecord[]; onOpen: (id: str
                   </TableRow>
                 );
               })}
+              {!rows.length && (
+                <TableRow>
+                  <TableCell colSpan={headers.length} className="table-empty">
+                    {loading ? 'Loading…' : `${empty} New uploads will be listed here.`}
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </TableContainer>
