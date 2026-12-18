@@ -69,6 +69,17 @@ def seed_datasets(db: Session) -> None:
     db.add_all(dataset_row(rec) for rec in load("datasets.json"))
 
 
+def demo_leftovers(db: Session) -> list[str]:
+    """What demo mode left in this database: accounts with public passwords, sample and synthetic datasets."""
+    emails = [u["email"] for u in load("users.json")]
+    found = [f"demo account {e}" for e in db.scalars(select(m.User.email).where(m.User.email.in_(emails)))]
+    samples = db.scalar(select(func.count()).select_from(m.Dataset).where(m.Dataset.id.in_([r["id"] for r in load("datasets.json")])))
+    synthetic = db.scalar(select(func.count()).select_from(m.Dataset).where(m.Dataset.synthetic))
+    found += [f"{samples} sample datasets"] if samples else []
+    found += [f"{synthetic} synthetic test datasets"] if synthetic else []
+    return found
+
+
 def seed_demo(db: Session) -> bool:
     """Fills an empty database; returns False if it already has accounts."""
     if db.scalar(select(func.count()).select_from(m.User)):

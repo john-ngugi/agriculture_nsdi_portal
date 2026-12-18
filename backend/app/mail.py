@@ -18,8 +18,11 @@ def send(to: str, subject: str, body: str) -> None:
     """Raises on failure. Call through `deliver` from requests, so a mail problem never fails the request."""
     s = get_settings()
     if not s.smtp_host:
-        # Development: the message, link included, goes to the log. Never let a real server run like this.
-        log.warning("SMTP_HOST is not set; email to %s not sent.\nSubject: %s\n\n%s", to, subject, body)
+        if s.production:
+            # Reset links in a log would let anyone who can read it take over accounts
+            log.error("SMTP_HOST is not set: email to %s (%s) was not sent. See deploy/UBUNTU.md, step 8.", to, subject)
+        else:
+            log.warning("SMTP_HOST is not set; email to %s not sent.\nSubject: %s\n\n%s", to, subject, body)
         return
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = s.mail_from, to, subject

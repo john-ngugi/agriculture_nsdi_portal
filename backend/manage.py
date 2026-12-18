@@ -108,10 +108,18 @@ def setup() -> None:
     from sqlalchemy.orm import Session
 
     from app.db import get_engine
-    from app.seed import create_schema, seed_demo
+    from app.seed import create_schema, demo_leftovers, seed_demo
     from app.config import get_settings
 
     create_schema(get_engine())
+    if get_settings().production:
+        with Session(get_engine()) as db:
+            if found := demo_leftovers(db):
+                sys.exit(
+                    "Refusing to start in production: this database was used in demo mode and holds "
+                    + ", ".join(found) + ".\nThe demo passwords are public. Use a new, empty database "
+                    "(deploy/UBUNTU.md, Troubleshooting)."
+                )
     if get_settings().demo_mode:
         with Session(get_engine()) as db:
             if seed_demo(db):

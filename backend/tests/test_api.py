@@ -225,7 +225,8 @@ def test_demo_tools(client, monkeypatch):
     assert admin.post("/api/demo/reset").status_code == 204
     assert len(admin.get("/api/datasets").json()) == 12
     monkeypatch.setattr(get_settings(), "demo_mode", False)
-    assert admin.post("/api/demo/reset").status_code == 403
+    assert admin.post("/api/demo/reset").status_code == 404
+    assert admin.post("/api/demo/synthetic?n=50").status_code == 404
 
 
 # ---------- data requests ----------

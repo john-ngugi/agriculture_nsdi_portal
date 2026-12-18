@@ -30,7 +30,10 @@ services:
     user: "${NAS_UID}:${NAS_GID}"
     environment:
       DATABASE_URL: postgresql+psycopg://agric_cop:${DB_PASSWORD}@db:5432/agric_cop
-      DEMO_MODE: ${DEMO_MODE:-false}
+      # Production: demo mode is refused, API docs are off unless API_DOCS=true, reset links never reach the log,
+      # and the API won't start on a database that still holds demo accounts or sample data
+      ENVIRONMENT: production
+      API_DOCS: ${API_DOCS:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5120}
       # Email for password resets (deploy/UBUNTU.md, step 8)

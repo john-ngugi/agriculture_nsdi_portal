@@ -18,7 +18,7 @@ npm run build                                          # type-check + production
 
 The first run creates a private database in `backend/.pgdata` (port 5440) and writes its generated password to
 `backend/.env`; other databases on the computer are not touched. To use another PostgreSQL server, create
-`backend/.env` from `backend/.env.example` first. API docs: http://localhost:5173/api/docs.
+`backend/.env` from `backend/.env.example` first. API docs (development only, or with `API_DOCS=true`): http://localhost:5173/api/docs.
 
 Tests: `pip install -r backend\requirements-dev.txt`, `python backend\manage.py start-db`, then `python -m pytest backend`.
 
@@ -26,8 +26,10 @@ Tests: `pip install -r backend\requirements-dev.txt`, `python backend\manage.py 
 every write, so files are refused rather than written to the server's own disk when the NAS is unavailable.
 Step-by-step setup: [deploy/UBUNTU.md](deploy/UBUNTU.md).
 
-**Before other people can reach it:** set `DEMO_MODE=false` with a new, empty database (the demo passwords are in this
-repository), add an administrator with `python backend\manage.py create-admin`, serve over HTTPS and set
+**Before other people can reach it:** set `ENVIRONMENT=production` (the Docker setup does) with a new, empty
+database. Production refuses `DEMO_MODE=true`, won't start on a database holding demo accounts or sample data, hides
+the demo tools, answers 404 on `/api/demo/*`, turns off `/api/docs` unless `API_DOCS=true`, and never writes reset
+links to the log. Then add an administrator with `python backend\manage.py create-admin`, serve over HTTPS and set
 `COOKIE_SECURE=true`, and set `PUBLIC_URL` and an SMTP server so password reset emails go out (options in
 [deploy/UBUNTU.md](deploy/UBUNTU.md), step 8). There is no migration tool: `manage.py setup` creates missing tables and applies the small
 upgrades listed in `backend/app/seed.py`. Back up first, and run it after pulling a new version.
@@ -134,7 +136,7 @@ a short prefix are stored. Clients send it as `X-API-Key`.
 
 The portal's own REST API (FastAPI, `backend/app/routes_*.py`). Every path starts with `/api`. With `manage.py dev`
 it is reached through the web app at `http://localhost:5173/api` (Vite forwards it to `127.0.0.1:8010`). The interactive
-docs are at `/api/docs` and the OpenAPI schema at `/api/openapi.json`. The OGC services (WMS, WCS, WFS, OGC API) are
+docs are at `/api/docs` and the OpenAPI schema at `/api/openapi.json` (in production only with `API_DOCS=true`). The OGC services (WMS, WCS, WFS, OGC API) are
 separate and are described under *Distribution* above.
 
 **Conventions**
@@ -246,8 +248,8 @@ Nobody can decide on their own request. Requests you're not part of return `404`
 |---|---|---|
 | `GET /config` | Public | `{"demoMode": true}` or `false` |
 | `GET /health` | Public | `{"status", "database", "storage"}`: `200` when both are available, otherwise `503` (used by the Docker healthcheck) |
-| `POST /demo/reset` | Superadmin, demo mode only | Replace every dataset with the original samples |
-| `POST /demo/synthetic?n=1000` | Superadmin, demo mode only | Add `n` (1–5000) synthetic records for load testing |
+| `POST /demo/reset` | Superadmin, demo mode only (404 otherwise) | Replace every dataset with the original samples |
+| `POST /demo/synthetic?n=1000` | Superadmin, demo mode only (404 otherwise) | Add `n` (1–5000) synthetic records for load testing |
 
 ### Examples
 

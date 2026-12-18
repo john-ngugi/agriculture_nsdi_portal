@@ -20,6 +20,8 @@ log = logging.getLogger("agric_cop")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Without the storage the API still starts: browsing needs only the database, and uploads are refused
+    settings = get_settings()
+    log.info("Starting in %s mode%s", settings.environment, " with demo data" if settings.demo_mode else "")
     reason = await run_in_threadpool(storage.check)
     if reason:
         log.error("File storage unavailable at startup, uploads and downloads are refused: %s", reason)
@@ -29,7 +31,12 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Agric CoP API", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
+# Interactive docs are a development aid; production serves them only with API_DOCS=true
+_docs = get_settings().api_docs
+app = FastAPI(
+    title="Agric CoP API", docs_url="/api/docs" if _docs else None, redoc_url=None,
+    openapi_url="/api/openapi.json" if _docs else None, lifespan=lifespan,
+)
 
 for module in (routes_accounts, routes_organisations, routes_datasets, routes_requests, routes_notifications):
     app.include_router(module.router)

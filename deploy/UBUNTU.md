@@ -120,7 +120,6 @@ Set at least:
 | `SITE_ADDRESS` | the site's DNS name, for HTTPS |
 | `PUBLIC_URL` | `https://` + that name: links in emails point here |
 | `SMTP_*`, `MAIL_FROM` | the mail server for password resets (step 8) |
-| `DEMO_MODE` | `false` |
 
 Build and start:
 
@@ -324,4 +323,6 @@ Map previews (`map1` folders) are left out: they are rebuilt in the local cache 
 | Changed `NAS_ADDR` or `NAS_EXPORT` has no effect | Docker keeps the volume's first settings: `docker compose down`, `docker volume rm agric-cop_nas-data`, `docker compose up -d` (the files on the NAS are not touched) |
 | Reset emails don't arrive | `docker compose exec api python manage.py send-test-email you@example.org` shows the mail server's answer; then check the spam folder and SPF/DKIM (step 8.3) |
 | Reset links point to the wrong address | Set `PUBLIC_URL` in `.env`, then `docker compose up -d` |
+| API exits with "Refusing to start in production: this database was used in demo mode" | The database holds the demo accounts (public passwords) or sample data. Production needs a database that never ran in demo mode: `docker compose down`, `docker volume rm agric-cop_pgdata` (this deletes the database), `docker compose up -d`, then steps 6–7 again |
+| `/api/docs` returns 404 | The interactive API docs are off in production. Set `API_DOCS=true` in `.env` to serve them |
 | Large uploads fail at the proxy | Raise `MAX_UPLOAD_MB` in `.env`, then `docker compose up -d` |

@@ -200,8 +200,9 @@ def delete_dataset(dataset_id: str, caller: AnyCaller, db: Db) -> None:
 
 # ---------- demo mode ----------
 def _demo_only() -> None:
+    # Outside demo mode these endpoints don't exist, as far as callers can tell
     if not get_settings().demo_mode:
-        raise HTTPException(403, "This is only available in demo mode.")
+        raise HTTPException(404, "Not Found")
 
 
 @router.post("/demo/reset", status_code=204)
