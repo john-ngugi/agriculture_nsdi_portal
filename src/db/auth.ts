@@ -18,6 +18,13 @@ export const authRepository = {
   logout: () => api('/auth/logout', { method: 'POST' }),
   currentUser: () => api<User | null>('/auth/me'),
 
+  // ---------- forgotten passwords ----------
+  /** Emails a reset link if the account exists; the answer is the same either way. */
+  requestPasswordReset: (email: string) => api('/auth/password-reset', { method: 'POST', body: { email } }),
+  checkResetLink: (token: string) => api('/auth/password-reset/check', { method: 'POST', body: { token } }),
+  resetPassword: (token: string, password: string) =>
+    api('/auth/password-reset/confirm', { method: 'POST', body: { token, password } }),
+
   // ---------- own account ----------
   register: (input: { email: string; password: string; name: string; organisation: string; role: Role }) =>
     api<User>('/auth/register', { method: 'POST', body: input }),

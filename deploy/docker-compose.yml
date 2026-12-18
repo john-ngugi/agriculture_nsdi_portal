@@ -1,0 +1,109 @@
+# Agric CoP in production. Settings come from deploy/.env (copy .env.example); setup steps: deploy/UBUNTU.md.
+#   docker compose up -d --build                    web app on HTTP_PORT
+#   docker compose --profile https up -d --build    plus HTTPS with Caddy on 80/443
+name: agric-cop
+
+services:
+  db:
+    image: docker.io/postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: agric_cop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
+      POSTGRES_DB: agric_cop
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agric_cop -d agric_cop"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../backend
+      args:
+        APP_UID: ${NAS_UID:?Set NAS_UID in deploy/.env}
+        APP_GID: ${NAS_GID:?Set NAS_GID in deploy/.env}
+    image: agric-cop-api:${TAG:-latest}
+    # The user the NAS lets write to the share
+    user: "${NAS_UID}:${NAS_GID}"
+    environment:
+      DATABASE_URL: postgresql+psycopg://agric_cop:${DB_PASSWORD}@db:5432/agric_cop
+      DEMO_MODE: ${DEMO_MODE:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5120}
+      # Email for password resets (deploy/UBUNTU.md, step 8)
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in deploy/.env}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-Agric CoP <no-reply@localhost>}
+      PASSWORD_RESET_MINUTES: ${PASSWORD_RESET_MINUTES:-60}
+      # Uploaded files: the NAS share. Nothing is written there unless it holds the marker with STORAGE_ID.
+      STORAGE_DIR: /data
+      STORAGE_ID: ${STORAGE_ID:?Set STORAGE_ID in deploy/.env}
+      # Rebuildable files and uploads in progress: local disk
+      CACHE_DIR: /cache
+      TMPDIR: /cache
+    volumes:
+      - nas-data:/data
+      - cache:/cache
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # 503 when the database or the NAS share is unavailable
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/health', timeout=8)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        VITE_OGC_BASE_URL: ${VITE_OGC_BASE_URL:-}
+        VITE_OGC_API_URL: ${VITE_OGC_API_URL:-}
+    image: agric-cop-web:${TAG:-latest}
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5120}
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"  # the container's DNS server, for the resolver line in nginx.conf
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  caddy:
+    profiles: [https]
+    image: docker.io/library/caddy:2.8-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}
+  cache: {}
+  caddy-data: {}
+  # The NAS share, mounted by Docker itself. If the NAS can't be reached the API container does not start,
+  # so files are never written to the server's own disk by mistake.
+  nas-data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=${NAS_ADDR:?Set NAS_ADDR in deploy/.env},${NAS_NFS_OPTIONS:-nfsvers=4.1,rw,hard,noatime,timeo=600}"
+      device: ":${NAS_EXPORT:-/agric-cop}"

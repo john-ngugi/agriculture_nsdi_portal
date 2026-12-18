@@ -69,6 +69,16 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(Timestamp)
 
 
+class PasswordReset(Base):
+    """A link sent by email. Only the token's hash is stored; it works once, until expires_at."""
+
+    __tablename__ = "password_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp)
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+
+
 class ApiKey(Base):
     __tablename__ = "api_keys"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

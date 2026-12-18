@@ -397,6 +397,19 @@ body {
     margin-top: $spacing-03;
   }
 
+  &__sub button.cds--link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  &__forgot {
+    @include type-style('body-compact-01');
+    margin-top: calc(-1 * #{$spacing-04});
+  }
+
   &__submit {
     width: 100%;
     max-width: none;

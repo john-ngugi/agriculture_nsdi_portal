@@ -1,14 +1,35 @@
 """
 Agric CoP API. Start everything with `python backend/manage.py dev`; interactive docs are at /api/docs.
 """
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 
-from . import routes_accounts, routes_datasets, routes_notifications, routes_organisations, routes_requests
+from . import routes_accounts, routes_datasets, routes_notifications, routes_organisations, routes_requests, storage
 from .config import get_settings
+from .db import get_engine
 
-app = FastAPI(title="Agric CoP API", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+log = logging.getLogger("agric_cop")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Without the storage the API still starts: browsing needs only the database, and uploads are refused
+    reason = await run_in_threadpool(storage.check)
+    if reason:
+        log.error("File storage unavailable at startup, uploads and downloads are refused: %s", reason)
+    else:
+        log.info("File storage ready at %s", get_settings().storage_dir)
+        await run_in_threadpool(storage.clean_tmp)
+    yield
+
+
+app = FastAPI(title="Agric CoP API", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
 
 for module in (routes_accounts, routes_organisations, routes_datasets, routes_requests, routes_notifications):
     app.include_router(module.router)
@@ -17,6 +38,23 @@ for module in (routes_accounts, routes_organisations, routes_datasets, routes_re
 @app.get("/api/config")
 def config() -> dict:
     return {"demoMode": get_settings().demo_mode}
+
+
+@app.get("/api/health")
+def health() -> JSONResponse:
+    """For the Docker healthcheck and monitoring. Reasons go to the log, not to the public."""
+    try:
+        with get_engine().connect() as c:
+            c.execute(text("SELECT 1"))
+        database = True
+    except Exception:  # noqa: BLE001 - any failure means unhealthy
+        log.exception("Database unavailable")
+        database = False
+    reason = storage.check()
+    if reason:
+        log.error("File storage unavailable: %s", reason)
+    ok = database and not reason
+    return JSONResponse({"status": "ok" if ok else "unavailable", "database": database, "storage": not reason}, 200 if ok else 503)
 
 
 @app.exception_handler(RequestValidationError)

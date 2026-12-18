@@ -41,4 +41,5 @@ __pycache__/
 # Backend: private database, uploaded files
 backend/.pgdata/
 backend/storage/
+backend/cache/
 .pytest_cache/

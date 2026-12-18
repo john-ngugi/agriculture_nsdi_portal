@@ -138,6 +138,7 @@ async def deliver(request_id: str, request: Request, user: SignedIn, db: Db) -> 
     r = await run_in_threadpool(find, db, user, request_id)
     if not can_decide(user, r):  # before any of the upload is read
         raise HTTPException(403, "You don't have permission to do that.")
+    await run_in_threadpool(storage.require)
     db.rollback()  # no transaction held open while the file arrives
     form = await storage.read_form(request)
     try:
@@ -176,6 +177,7 @@ def download(request_id: str, user: SignedIn, db: Db) -> FileResponse:
         raise HTTPException(404, "There is nothing to download for this request.")
     if r.delivery_expires_at < now():
         raise HTTPException(410, "This download link has expired. Send a new request if you still need the data.")
+    storage.require()
     if r.delivery_path:
         path = storage.root() / r.delivery_path
         if path.is_file():

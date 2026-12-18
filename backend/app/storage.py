@@ -1,8 +1,17 @@
-"""Uploaded files on disk, and the checks they must pass."""
+"""
+Uploaded files on disk, and the checks they must pass.
+
+In production STORAGE_DIR is a NAS share. Every write first checks that the share is there and is ours
+(the marker file holds STORAGE_ID), so an unmounted share's empty folder is never written to. Files are
+written under .tmp and renamed into place, so a dropped connection never leaves a half file under a real name.
+"""
 import hashlib
+import logging
+import os
 import re
 import shutil
-import tempfile
+import threading
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -24,8 +33,98 @@ EXTENSIONS = {
 }
 
 
+MARKER = ".agric-cop-storage"
+TMP = ".tmp"  # on the share itself, so the final rename is atomic
+UNAVAILABLE = "File storage is unavailable at the moment. Please try again later."
+
+log = logging.getLogger("agric_cop.storage")
+
+
 def root() -> Path:
     return get_settings().storage_dir
+
+
+def cache() -> Path:
+    """Rebuildable files (map previews, temporary ZIPs), kept on local disk."""
+    return get_settings().cache_dir
+
+
+# ---------- availability ----------
+def _probe() -> str | None:
+    """None when files can be stored, otherwise why not."""
+    settings = get_settings()
+    if settings.storage_id:
+        try:
+            found = (root() / MARKER).read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return f"{MARKER} is missing from {root()}: the NAS share is probably not mounted."
+        if found != settings.storage_id:
+            return f"{MARKER} in {root()} belongs to another installation (STORAGE_ID differs)."
+    tmp = root() / TMP
+    tmp.mkdir(parents=True, exist_ok=True)
+    probe = tmp / f"probe-{uuid.uuid4().hex}"
+    probe.write_bytes(b"ok")
+    probe.unlink()
+    return None
+
+
+_running: threading.Thread | None = None
+_lock = threading.Lock()
+_last: tuple[float, str | None] = (0.0, None)
+RECHECK_SECONDS = 5  # a healthy answer is reused briefly, so busy pages don't probe the NAS on every request
+
+
+def check() -> str | None:
+    """Like _probe, but gives up after STORAGE_TIMEOUT: a dead NFS server blocks file calls indefinitely."""
+    global _running, _last
+    if _last[1] is None and time.monotonic() - _last[0] < RECHECK_SECONDS:
+        return None
+    result: list[str | None] = ["The storage did not answer in time."]
+
+    def run() -> None:
+        try:
+            result[0] = _probe()
+        except OSError as e:
+            result[0] = f"{root()} can't be written: {e.strerror or e}."
+
+    with _lock:
+        if _running and _running.is_alive():  # an earlier check is still stuck: don't pile up threads
+            return result[0]
+        _running = threading.Thread(target=run, daemon=True, name="storage-check")
+        _running.start()
+        thread = _running
+    thread.join(get_settings().storage_timeout)
+    reason = result[0] if not thread.is_alive() else "The storage did not answer in time."
+    _last = (time.monotonic(), reason)
+    return reason
+
+
+def forget_check() -> None:
+    """Next check() asks the storage again (tests, and after init-storage)."""
+    global _last
+    _last = (0.0, None)
+
+
+def require() -> None:
+    """Call before any request that reads or writes stored files."""
+    reason = check()
+    if reason:
+        log.error("Storage unavailable: %s", reason)
+        raise HTTPException(503, UNAVAILABLE)
+
+
+def clean_tmp(max_age_hours: float = 24) -> None:
+    """Removes what interrupted uploads left behind. Recent files may belong to uploads still running."""
+    cutoff = time.time() - max_age_hours * 3600
+    for folder in (root() / TMP, cache() / "tmp"):
+        if not folder.is_dir():
+            continue
+        for f in folder.iterdir():
+            try:
+                if f.is_file() and f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
 
 
 async def read_form(request: Request) -> FormData:
@@ -56,17 +155,49 @@ def save(upload: UploadFile, folder: str) -> dict:
     rel = f"{folder}/u_{name}"
     target = root() / rel
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        raise FileExistsError(target)
+    (root() / TMP).mkdir(exist_ok=True)
+    part = root() / TMP / f"{uuid.uuid4().hex}.part"
     digest, size = hashlib.sha256(), 0
-    with target.open("xb") as out:
-        while chunk := upload.file.read(1024 * 1024):
-            digest.update(chunk)
-            size += len(chunk)
-            out.write(chunk)
+    try:
+        with part.open("xb") as out:
+            while chunk := upload.file.read(1024 * 1024):
+                digest.update(chunk)
+                size += len(chunk)
+                out.write(chunk)
+            out.flush()
+            os.fsync(out.fileno())  # on the NAS before it gets its real name
+        os.replace(part, target)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
     return {"name": name, "path": rel, "size": size, "sha256": digest.hexdigest()}
+
+
+def write_bytes(rel: str, data: bytes) -> None:
+    """Small files (logos), written the same safe way."""
+    target = root() / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    (root() / TMP).mkdir(exist_ok=True)
+    part = root() / TMP / f"{uuid.uuid4().hex}.part"
+    try:
+        with part.open("xb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, target)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def remove(folder: str) -> None:
     shutil.rmtree(root() / folder, ignore_errors=True)
+
+
+def remove_cache(folder: str) -> None:
+    shutil.rmtree(cache() / folder, ignore_errors=True)
 
 
 def check_selection(fmt: str, names: list[str]) -> None:
@@ -116,7 +247,8 @@ def check_contents(fmt: str, paths: list[Path]) -> None:
 
 def bundle(files: list[tuple[str, str]]) -> Path:
     """Zips (name, stored path) pairs to a temporary file the caller must delete."""
-    tmp = Path(tempfile.gettempdir()) / f"agric-cop-{uuid.uuid4()}.zip"
+    (cache() / "tmp").mkdir(parents=True, exist_ok=True)
+    tmp = cache() / "tmp" / f"bundle-{uuid.uuid4()}.zip"
     try:
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
             for name, rel in files:

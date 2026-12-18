@@ -22,9 +22,14 @@ The first run creates a private database in `backend/.pgdata` (port 5440) and wr
 
 Tests: `pip install -r backend\requirements-dev.txt`, `python backend\manage.py start-db`, then `python -m pytest backend`.
 
+**Production:** Docker Compose on Ubuntu, with uploaded files on a NAS share (QNAP over NFS) that is checked before
+every write, so files are refused rather than written to the server's own disk when the NAS is unavailable.
+Step-by-step setup: [deploy/UBUNTU.md](deploy/UBUNTU.md).
+
 **Before other people can reach it:** set `DEMO_MODE=false` with a new, empty database (the demo passwords are in this
 repository), add an administrator with `python backend\manage.py create-admin`, serve over HTTPS and set
-`COOKIE_SECURE=true`. There is no migration tool: `manage.py setup` creates missing tables and applies the small
+`COOKIE_SECURE=true`, and set `PUBLIC_URL` and an SMTP server so password reset emails go out (options in
+[deploy/UBUNTU.md](deploy/UBUNTU.md), step 8). There is no migration tool: `manage.py setup` creates missing tables and applies the small
 upgrades listed in `backend/app/seed.py`. Back up first, and run it after pulling a new version.
 
 ## What's in the draft
@@ -107,8 +112,13 @@ Demo accounts for each role (demo mode only) are in `backend/app/seed_data/users
 **Organisations:** people pick or type their organisation when they register. It gives no access to that
 organisation's drafts or data requests until one of its admins (or a superadmin) confirms them under *Organisation → Members*;
 changing it needs a new confirmation. Admins can also invite people: the invitation is a link, shown once, that works once
-for 14 days. No email is sent yet, so the admin passes the link on. Someone who leaves keeps their account; their uploads stay with
+for 14 days. Invitations are not emailed yet, so the admin passes the link on. Someone who leaves keeps their account; their uploads stay with
 the organisation.
+
+**Forgotten passwords:** *Forgot your password?* on the login page emails a link that works once, for 60 minutes
+(`PASSWORD_RESET_MINUTES`). The page gives the same answer whether or not the address has an account. Using the link
+signs the person out everywhere and emails a notice. Without `SMTP_HOST` the email, link included, is only written to
+the API log, which is how it works in development.
 
 **Public data only:** every dataset is unclassified and has one of these licences: CC0 1.0, CC BY 4.0, CC BY-SA 4.0,
 CC BY-NC 4.0, CC BY-NC-SA 4.0 or ODbL 1.0. The server refuses anything else.
@@ -132,7 +142,8 @@ separate and are described under *Distribution* above.
 - JSON in and out, with camelCase field names. Request bodies are validated; unknown values are refused.
 - Errors are `{"detail": "One readable message."}` with a standard status: `400` bad input, `401` not signed in or bad
   key, `403` not allowed, `404` not found (records you may not see are also `404`), `409` the record changed or
-  already exists, `410` expired, `413` too large, `422` invalid field.
+  already exists, `410` expired, `413` too large, `422` invalid field, `503` file storage unavailable (endpoints
+  that read or write stored files).
 - Times are ISO 8601 in UTC. Identifiers are UUIDs.
 
 **Authentication**
@@ -158,8 +169,11 @@ In the tables, **Who** is the lowest role that can call the endpoint (roles incl
 | `POST /auth/login` | Public | Body: `email`, `password`, `remember`. Sets the session cookie and returns the user. Repeated failures are throttled |
 | `POST /auth/logout` | Public | Ends the session |
 | `GET /auth/me` | Public | The signed-in user, or `null` |
+| `POST /auth/password-reset` | Public | Body: `email`. Emails a one-time reset link if the account exists; always answers 202 the same way. Throttled per IP and per account |
+| `POST /auth/password-reset/check` | Public | Body: `token`. 204 if the link still works, else 400 |
+| `POST /auth/password-reset/confirm` | Public | Body: `token`, `password`. Sets the password, spends the link and ends every session of that account |
 | `PUT /account/profile` | Signed in | Body: `name`, `organisation`, `position`, `phone`. Changing organisation needs a new confirmation by its admins |
-| `PUT /account/password` | Signed in | Body: `current`, `next` |
+| `PUT /account/password` | Signed in | Body: `current`, `next`. Signs out other devices and cancels open reset links |
 | `GET /account/keys` | Signed in | Your API keys (prefix, scopes, expiry, last use; never the key itself) |
 | `POST /account/keys` | Signed in | Body: `name`, `scopes`, `expiresInDays` (optional, 1–3650). Returns `{key, secret}`: `secret` is the full key, shown only this once. At most 4 active keys |
 | `DELETE /account/keys/{key_id}` | Signed in | Revoke one of your keys |
@@ -231,6 +245,7 @@ Nobody can decide on their own request. Requests you're not part of return `404`
 | Method and path | Who | What it does |
 |---|---|---|
 | `GET /config` | Public | `{"demoMode": true}` or `false` |
+| `GET /health` | Public | `{"status", "database", "storage"}`: `200` when both are available, otherwise `503` (used by the Docker healthcheck) |
 | `POST /demo/reset` | Superadmin, demo mode only | Replace every dataset with the original samples |
 | `POST /demo/synthetic?n=1000` | Superadmin, demo mode only | Add `n` (1–5000) synthetic records for load testing |
 
@@ -272,7 +287,7 @@ Once viewed, any message leaves the bell panel and the unread counts, and stays 
 for 30 days. Unread messages stay until they are viewed. Users can mute each category
 under *Preferences*; announcements marked important are always delivered.
 
-Events and audience rules live in `backend/app/notify.py` and are checked on the server. In-app only: no email yet.
+Events and audience rules live in `backend/app/notify.py` and are checked on the server. In-app only: the only emails are password resets (see *Accounts, roles and API keys*).
 
 ## Raw data requests
 
@@ -324,15 +339,23 @@ src/
   lib/kenya.ts           Generalised Kenya outline + approximate county centroids
   pages/, components/    Carbon UI
 backend/
-  manage.py              Database setup, dev server, create-admin
+  manage.py              Database setup, dev server, create-admin, init-storage, check-storage, send-test-email
+  Dockerfile             API image
   app/models.py          Tables
   app/security.py        Passwords, sessions, API keys, roles
+  app/mail.py            Outgoing email over SMTP (password resets); logged only when SMTP_HOST is unset
   app/routes_*.py        Accounts, datasets, data requests, notifications
   app/organisations.py   Organisation names and membership rules
   app/mapdata.py         Map shapes and pictures from uploaded files
-  app/storage.py         Uploaded files and their checks (in backend/storage)
+  app/storage.py         Uploaded files and their checks; refuses writes when the NAS share is unavailable
   app/seed_data/         Sample datasets and demo accounts
-  tests/                 API tests
+  tests/                 API, storage and password reset tests
+deploy/
+  docker-compose.yml     Production stack: PostGIS, API, web (nginx), optional Caddy for HTTPS; NAS volume
+  web.Dockerfile         Web app image (Vite build served by nginx)
+  nginx.conf.template    Serves the app, forwards /api, streams large uploads
+  .env.example           Production settings (copy to deploy/.env)
+  UBUNTU.md              Step-by-step setup on Ubuntu with a QNAP NAS
 ```
 
 ## Known limitations (draft)
