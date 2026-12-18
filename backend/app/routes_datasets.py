@@ -115,6 +115,7 @@ def get_map_picture(dataset_id: str, caller: AnyCaller, db: Db) -> FileResponse:
 async def create_dataset(request: Request, caller: AnyCaller, db: Db) -> dict:
     """Multipart form: `record` (JSON, as in src/types/iso19115.ts) and one or more `files`."""
     user = writer(caller)  # before any of the upload is read
+    await run_in_threadpool(storage.require)
     form = await storage.read_form(request)
     try:
         body = DatasetIn.model_validate_json(str(form.get("record") or ""))
@@ -189,26 +190,31 @@ def delete_dataset(dataset_id: str, caller: AnyCaller, db: Db) -> None:
     d = find(db, caller, dataset_id)
     if not manages(user, d.organisation) and not (d.owner_id == user.id and d.publication != "published"):
         raise HTTPException(403, "You don't have permission to do that.")
+    storage.require()  # otherwise the record goes and its files stay behind on the NAS
     notify.dataset_removed(db, d, user)
     db.delete(d)
     db.commit()
     storage.remove(f"datasets/{dataset_id}")
+    storage.remove_cache(f"maps/{dataset_id}")
 
 
 # ---------- demo mode ----------
 def _demo_only() -> None:
+    # Outside demo mode these endpoints don't exist, as far as callers can tell
     if not get_settings().demo_mode:
-        raise HTTPException(403, "This is only available in demo mode.")
+        raise HTTPException(404, "Not Found")
 
 
 @router.post("/demo/reset", status_code=204)
 def reset_demo(_: Admin, db: Db) -> None:
     _demo_only()
+    storage.require()
     db.execute(delete(Dataset))
     db.expire_all()
     seed_datasets(db)
     db.commit()
     storage.remove("datasets")
+    storage.remove_cache("maps")
 
 
 @router.post("/demo/synthetic", status_code=204)

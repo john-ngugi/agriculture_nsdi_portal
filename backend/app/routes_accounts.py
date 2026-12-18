@@ -1,26 +1,32 @@
-"""Sign-in, profiles, API keys and (admin) user management."""
+"""Sign-in, password reset, profiles, API keys and (admin) user management."""
 import secrets
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from . import notify
+from . import mail, notify
 from .config import get_settings
-from .models import ApiKey, User, UserSession
+from .models import ApiKey, PasswordReset, User, UserSession
 from .notify import iso
 from .organisations import ensure_organisation, leave, official_name
-from .schemas import ApiKeyIn, LoginIn, PasswordIn, ProfileIn, RegisterIn, UserAdminIn
+from .schemas import ApiKeyIn, LoginIn, PasswordIn, ProfileIn, RegisterIn, ResetIn, ResetRequestIn, TokenIn, UserAdminIn
 from .security import (
-    COOKIE, PASSWORD_RULES, Admin, AnyCaller, Db, SignedIn, has_role, hash_password, now, password_ok, require_same_origin,
-    sha256, start_session, throttle, verify_password,
+    COOKIE, PASSWORD_RULES, Admin, AnyCaller, Db, LoginThrottle, SignedIn, has_role, hash_password, now, password_ok,
+    require_same_origin, sha256, start_session, throttle, verify_password,
 )
 
 router = APIRouter(prefix="/api")
 
 MAX_ACTIVE_KEYS = 4  # per person; MAX_API_KEYS in src/types/auth.ts
+
+# Reset emails: at most 10 requests per address (IP) and 3 emails per account every 15 minutes
+reset_throttle = LoginThrottle()
+RESET_SENT = "If an account uses that address, we have sent it a link to choose a new password."
+RESET_INVALID = "This link is invalid or has expired. Ask for a new one."
 
 
 def user_out(u: User) -> dict:
@@ -76,6 +82,64 @@ def me(caller: AnyCaller) -> dict | None:
     return user_out(caller.user) if caller.user and not caller.key else None
 
 
+# ---------- forgotten passwords ----------
+@router.post("/auth/password-reset", status_code=202, dependencies=[Depends(require_same_origin)])
+def request_password_reset(body: ResetRequestIn, request: Request, tasks: BackgroundTasks, db: Db) -> dict:
+    """Same answer whether or not the account exists; the email is sent after the response."""
+    ip_key = f"reset-ip|{request.client.host if request.client else ''}"
+    reset_throttle.check(ip_key)
+    reset_throttle.fail(ip_key)
+    email = body.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    account_key = f"reset-account|{email}"
+    if user and len(reset_throttle._recent(account_key)) < 3:
+        reset_throttle.fail(account_key)
+        token = secrets.token_urlsafe(32)
+        minutes = get_settings().password_reset_minutes
+        db.execute(delete(PasswordReset).where(or_(PasswordReset.user_id == user.id, PasswordReset.expires_at < now())))
+        db.add(PasswordReset(token_hash=sha256(token), user_id=user.id, created_at=now(), expires_at=now() + timedelta(minutes=minutes)))
+        db.commit()
+        link = f"{get_settings().public_url.rstrip('/')}/reset-password#{token}"
+        tasks.add_task(mail.deliver, user.email, "Reset your Agric CoP password", (
+            f"Hello {user.name},\n\nSomeone asked to reset the password of your Agric CoP account ({user.email}).\n"
+            f"To choose a new password, open this link within {minutes} minutes:\n\n{link}\n\n"
+            "The link works once. If you didn't ask for this, ignore this email: your password stays as it is.\n"))
+    return {"detail": RESET_SENT}
+
+
+def _reset(db: Session, token: str, lock: bool = False) -> PasswordReset:
+    q = select(PasswordReset).where(PasswordReset.token_hash == sha256(token))
+    reset = db.scalar(q.with_for_update() if lock else q)
+    if not reset or reset.expires_at < now():
+        raise HTTPException(400, RESET_INVALID)
+    return reset
+
+
+@router.post("/auth/password-reset/check", status_code=204)
+def check_password_reset(body: TokenIn, db: Db) -> None:
+    """Lets the page say at once that a link is spent, before the person types a new password."""
+    _reset(db, body.token)
+
+
+@router.post("/auth/password-reset/confirm", status_code=204, dependencies=[Depends(require_same_origin)])
+def reset_password(body: ResetIn, tasks: BackgroundTasks, db: Db) -> None:
+    reset = _reset(db, body.token, lock=True)
+    if not password_ok(body.password):
+        raise HTTPException(400, PASSWORD_RULES)
+    user = db.get(User, reset.user_id)
+    user.password_hash = hash_password(body.password)
+    # The link works once, and whoever knew the old password is signed out everywhere
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    db.commit()
+    tasks.add_task(mail.deliver, user.email, "Your Agric CoP password was changed", _changed_notice(user))
+
+
+def _changed_notice(user: User) -> str:
+    return (f"Hello {user.name},\n\nThe password of your Agric CoP account ({user.email}) was just changed.\n"
+            "If this wasn't you, reset it at once from the login page and tell your administrator.\n")
+
+
 # ---------- own account ----------
 @router.post("/auth/register", status_code=201, dependencies=[Depends(require_same_origin)])
 def register(body: RegisterIn, db: Db) -> dict:
@@ -109,7 +173,7 @@ def update_profile(body: ProfileIn, user: SignedIn, db: Db) -> dict:
 
 
 @router.put("/account/password", status_code=204)
-def change_password(body: PasswordIn, user: SignedIn, request: Request, db: Db) -> None:
+def change_password(body: PasswordIn, user: SignedIn, request: Request, tasks: BackgroundTasks, db: Db) -> None:
     throttle.check(f"password|{user.id}")
     if not verify_password(user, body.current):
         throttle.fail(f"password|{user.id}")
@@ -119,7 +183,9 @@ def change_password(body: PasswordIn, user: SignedIn, request: Request, db: Db) 
     user.password_hash = hash_password(body.next)
     # Signs out every other device
     db.execute(delete(UserSession).where(UserSession.user_id == user.id, UserSession.token_hash != sha256(request.cookies[COOKIE])))
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
     db.commit()
+    tasks.add_task(mail.deliver, user.email, "Your Agric CoP password was changed", _changed_notice(user))
 
 
 # ---------- API keys ----------

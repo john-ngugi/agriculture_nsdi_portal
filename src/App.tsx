@@ -7,6 +7,7 @@ import Catalogue from './pages/Catalogue';
 import DatasetDetail from './pages/DatasetDetail';
 import CoverageMap from './pages/CoverageMap';
 import Login from './pages/Login';
+import { ForgotPassword, ResetPassword } from './pages/ResetPassword';
 import Account from './pages/Account';
 import DataRequests from './pages/DataRequests';
 import Notifications from './pages/Notifications';
@@ -34,6 +35,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login mode="login" />} />
           <Route path="/register" element={<Login mode="register" />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route element={<ShellLayout />}>
             {/* Discovery is public, as in most open data portals */}
             <Route path="/" element={<Dashboard />} />

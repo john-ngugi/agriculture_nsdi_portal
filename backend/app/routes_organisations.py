@@ -74,6 +74,7 @@ def set_branding(body: BrandingIn, o: Managed, db: Db) -> dict:
 @router.put("/organisations/{organisation_id}/logo")
 async def set_logo(request: Request, o: Managed, db: Db) -> dict:
     """The request body is the picture itself (PNG or JPEG)"""
+    await run_in_threadpool(storage.require)
     data = b""
     async for chunk in request.stream():
         data += chunk
@@ -86,18 +87,17 @@ async def set_logo(request: Request, o: Managed, db: Db) -> dict:
 
 
 def _store_logo(db: Session, o: Organisation, data: bytes, ext: str) -> dict:
-    folder = storage.root() / "organisations" / o.id
-    folder.mkdir(parents=True, exist_ok=True)
     old, o.logo = o.logo, f"{uuid.uuid4().hex}.{ext}"
-    (folder / o.logo).write_bytes(data)
+    storage.write_bytes(f"organisations/{o.id}/{o.logo}", data)
     db.commit()
     if old:
-        (folder / old).unlink(missing_ok=True)
+        (storage.root() / "organisations" / o.id / old).unlink(missing_ok=True)
     return organisation_out(o)
 
 
 @router.delete("/organisations/{organisation_id}/logo")
 def remove_logo(o: Managed, db: Db) -> dict:
+    storage.require()
     o.logo = None
     db.commit()
     storage.remove(f"organisations/{o.id}")
@@ -107,6 +107,8 @@ def remove_logo(o: Managed, db: Db) -> dict:
 @router.get("/organisations/{organisation_id}/logo")
 def get_logo(organisation_id: str, db: Db) -> FileResponse:
     o = db.get(Organisation, organisation_id)
+    if o and o.logo:
+        storage.require()
     path = storage.root() / "organisations" / o.id / o.logo if o and o.logo else None
     if not path or not path.is_file():
         raise HTTPException(404, "This organisation has no logo.")

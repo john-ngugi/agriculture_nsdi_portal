@@ -30,6 +30,9 @@ def database(tmp_path_factory):
     os.environ["DATABASE_URL"] = url.set(database=TEST_DB).render_as_string(hide_password=False)
     os.environ["DEMO_MODE"] = "true"
     os.environ["STORAGE_DIR"] = str(tmp_path_factory.mktemp("storage"))
+    os.environ["CACHE_DIR"] = str(tmp_path_factory.mktemp("cache"))
+    os.environ.pop("STORAGE_ID", None)
+    os.environ.pop("SMTP_HOST", None)
     get_settings.cache_clear()
     get_engine.cache_clear()
     assert get_engine().url.database == TEST_DB
@@ -45,10 +48,14 @@ def database(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def fresh_data(database):
+    from app import storage
+    from app.routes_accounts import reset_throttle
     from app.security import throttle
     from app.seed import seed_demo
 
     throttle._failures.clear()
+    reset_throttle._failures.clear()
+    storage.forget_check()
     with Session(get_engine()) as db:
         tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
         db.execute(text(f"TRUNCATE {tables} CASCADE"))

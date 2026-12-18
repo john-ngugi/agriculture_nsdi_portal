@@ -1,0 +1,7 @@
+# HTTPS in front of the web container (docker compose --profile https).
+# SITE_ADDRESS is a domain name (certificate from Let's Encrypt, needs ports 80/443 reachable from the internet)
+# or an internal name; for an internal name without a public certificate add "tls internal" or your own certificate.
+{$SITE_ADDRESS} {
+    encode gzip
+    reverse_proxy web:80
+}

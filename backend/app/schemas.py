@@ -47,6 +47,15 @@ class PasswordIn(BaseModel):
     next: str = Field(max_length=200)
 
 
+class ResetRequestIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
 class ApiKeyIn(BaseModel):
     name: Str
     scopes: list[Scope] = Field(min_length=1)

@@ -35,7 +35,8 @@ RAMP = np.array([[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253
 
 
 def _folder(d: Dataset) -> Path:
-    return storage.root() / "datasets" / d.id / f"map{VERSION}"
+    """Map previews can be rebuilt from the upload, so they live in the local cache, not on the NAS."""
+    return storage.cache() / "maps" / d.id / f"map{VERSION}"
 
 
 def describe(d: Dataset) -> dict:
@@ -45,6 +46,7 @@ def describe(d: Dataset) -> dict:
     folder = _folder(d)
     target = folder / "map.json"
     if not target.is_file():
+        storage.require()
         paths = [storage.root() / f.path for f in d.files]
         try:
             folder.mkdir(parents=True, exist_ok=True)

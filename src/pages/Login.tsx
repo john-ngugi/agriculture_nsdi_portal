@@ -14,11 +14,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login({ mode }: { mode: 'login' | 'register' }) {
   const { user, login } = useAuth();
-  const { mode: theme, toggle } = useThemeMode();
   const navigate = useNavigate();
   const organisations = useOrganisations();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const wasReset = !!(location.state as { reset?: boolean } | null)?.reset;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -67,6 +67,85 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
+    <LoginLayout>
+      <Form className="login__form" onSubmit={onSubmit} noValidate>
+        <Stack gap={6}>
+          <div>
+            <h1 className="login__title">{mode === 'login' ? 'Log in' : 'Create an account'}</h1>
+            <p className="login__sub">
+              {mode === 'login' ? (
+                <>Don't have an account? <Link to="/register" state={location.state}>Create one</Link></>
+              ) : (
+                <>Already registered? <Link to="/login" state={location.state}>Log in</Link></>
+              )}
+            </p>
+          </div>
+
+          {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
+          {wasReset && !error && (
+            <InlineNotification kind="success" lowContrast hideCloseButton title="Password changed. Log in with your new password." />
+          )}
+          {registered && !error && <InlineNotification kind="success" lowContrast hideCloseButton title="Account created." />}
+
+          {mode === 'register' && (
+            <>
+              <TextInput id="reg-name" labelText="Full name" value={name} onChange={(e) => setName(e.target.value)}
+                invalid={!!fieldErrors.name} invalidText={fieldErrors.name} autoComplete="name" />
+              <TextInput id="reg-org" labelText="Organisation" value={organisation} onChange={(e) => setOrganisation(e.target.value)}
+                invalid={!!fieldErrors.organisation} invalidText={fieldErrors.organisation} autoComplete="organization" list="org-names"
+                helperText="Choose an existing one if it is listed. Its administrator confirms you." />
+              <datalist id="org-names">{organisations.map((o) => <option key={o.id} value={o.name} />)}</datalist>
+            </>
+          )}
+
+          <TextInput id="login-email" type="email" labelText="Email" value={email} onChange={(e) => setEmail(e.target.value)}
+            invalid={!!fieldErrors.email} invalidText={fieldErrors.email} autoComplete="username" size="lg" />
+
+          <PasswordInput id="login-password" labelText="Password" value={password} onChange={(e) => setPassword(e.target.value)}
+            invalid={!!fieldErrors.password} invalidText={fieldErrors.password}
+            helperText={mode === 'register' ? PASSWORD_RULES : undefined}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'} size="lg" />
+          {mode === 'login' && (
+            <p className="login__forgot">
+              <Link to="/forgot-password" state={{ email }}>Forgot your password?</Link>
+            </p>
+          )}
+
+          {mode === 'register' && (
+            <>
+              <PasswordInput id="reg-confirm" labelText="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+                invalid={!!fieldErrors.confirm} invalidText={fieldErrors.confirm} autoComplete="new-password" size="lg" />
+              <RadioButtonGroup legendText="Account type" name="account-type" valueSelected={accountType}
+                orientation="vertical" onChange={(v) => setAccountType(v as 'viewer' | 'publisher')}>
+                {(['viewer', 'publisher'] as const).map((r) => (
+                  <RadioButton key={r} id={`acct-${r}`} value={r} labelText={`${ROLE_INFO[r].label} — ${ROLE_INFO[r].description}`} />
+                ))}
+              </RadioButtonGroup>
+            </>
+          )}
+
+          <Checkbox id="login-remember" labelText="Keep me logged in on this device" checked={remember}
+            onChange={(_, { checked }) => setRemember(checked)} />
+
+          <Button type="submit" renderIcon={ArrowRight} disabled={busy} className="login__submit">
+            {busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}
+          </Button>
+
+          {mode === 'login' && import.meta.env.DEV && (
+            <p className="login__hint">
+              Development build: demo accounts for each role are listed in <code>backend/app/seed_data/users.json</code>.
+            </p>
+          )}
+        </Stack>
+      </Form>
+    </LoginLayout>
+  );
+}
+
+/** The sign-in screens' frame: brand bar and theme switch, the form, and the illustrated side panel */
+export function LoginLayout({ children }: { children: React.ReactNode }) {
+  const { mode: theme, toggle } = useThemeMode();
+  return (
     <div className="login">
       <div className="login__form-col">
         <div className="login__brand">
@@ -83,68 +162,7 @@ export default function Login({ mode }: { mode: 'login' | 'register' }) {
             onClick={toggle}
           />
         </div>
-        <Form className="login__form" onSubmit={onSubmit} noValidate>
-          <Stack gap={6}>
-            <div>
-              <h1 className="login__title">{mode === 'login' ? 'Log in' : 'Create an account'}</h1>
-              <p className="login__sub">
-                {mode === 'login' ? (
-                  <>Don't have an account? <Link to="/register" state={location.state}>Create one</Link></>
-                ) : (
-                  <>Already registered? <Link to="/login" state={location.state}>Log in</Link></>
-                )}
-              </p>
-            </div>
-
-            {error && <InlineNotification kind="error" lowContrast title={error} onClose={() => setError(undefined)} />}
-            {registered && !error && <InlineNotification kind="success" lowContrast hideCloseButton title="Account created." />}
-
-            {mode === 'register' && (
-              <>
-                <TextInput id="reg-name" labelText="Full name" value={name} onChange={(e) => setName(e.target.value)}
-                  invalid={!!fieldErrors.name} invalidText={fieldErrors.name} autoComplete="name" />
-                <TextInput id="reg-org" labelText="Organisation" value={organisation} onChange={(e) => setOrganisation(e.target.value)}
-                  invalid={!!fieldErrors.organisation} invalidText={fieldErrors.organisation} autoComplete="organization" list="org-names"
-                  helperText="Choose an existing one if it is listed. Its administrator confirms you." />
-                <datalist id="org-names">{organisations.map((o) => <option key={o.id} value={o.name} />)}</datalist>
-              </>
-            )}
-
-            <TextInput id="login-email" type="email" labelText="Email" value={email} onChange={(e) => setEmail(e.target.value)}
-              invalid={!!fieldErrors.email} invalidText={fieldErrors.email} autoComplete="username" size="lg" />
-
-            <PasswordInput id="login-password" labelText="Password" value={password} onChange={(e) => setPassword(e.target.value)}
-              invalid={!!fieldErrors.password} invalidText={fieldErrors.password}
-              helperText={mode === 'register' ? PASSWORD_RULES : undefined}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'} size="lg" />
-
-            {mode === 'register' && (
-              <>
-                <PasswordInput id="reg-confirm" labelText="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
-                  invalid={!!fieldErrors.confirm} invalidText={fieldErrors.confirm} autoComplete="new-password" size="lg" />
-                <RadioButtonGroup legendText="Account type" name="account-type" valueSelected={accountType}
-                  orientation="vertical" onChange={(v) => setAccountType(v as 'viewer' | 'publisher')}>
-                  {(['viewer', 'publisher'] as const).map((r) => (
-                    <RadioButton key={r} id={`acct-${r}`} value={r} labelText={`${ROLE_INFO[r].label} — ${ROLE_INFO[r].description}`} />
-                  ))}
-                </RadioButtonGroup>
-              </>
-            )}
-
-            <Checkbox id="login-remember" labelText="Keep me logged in on this device" checked={remember}
-              onChange={(_, { checked }) => setRemember(checked)} />
-
-            <Button type="submit" renderIcon={ArrowRight} disabled={busy} className="login__submit">
-              {busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}
-            </Button>
-
-            {mode === 'login' && import.meta.env.DEV && (
-              <p className="login__hint">
-                Development build: demo accounts for each role are listed in <code>backend/app/seed_data/users.json</code>.
-              </p>
-            )}
-          </Stack>
-        </Form>
+        {children}
       </div>
 
       <aside className="login__aside" aria-hidden="true">
