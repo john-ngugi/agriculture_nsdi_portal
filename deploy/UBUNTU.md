@@ -17,7 +17,7 @@ over NFS. If the NAS is not there, files are refused: they are never written to 
    │    uploads in progress    │                                │
    └───────────────────────────┼────────────────────────────────┘
                                ▼
-                    QNAP shared folder "agric-cop"
+                    QNAP shared folder "agric_cop_data"
                     (snapshots + off-site backup)
 ```
 
@@ -48,17 +48,17 @@ half-written file under its real name.
 
 Menu names below are from QTS 5; QuTS hero is similar.
 
-1. **User.** *Control Panel → Privilege → Users → Create*: `agriccop`. Note its UID and GID: with SSH turned on,
-   `ssh admin@<nas> id agriccop` prints them (for example `uid=1050 gid=1050`; group `everyone` is often 100).
-2. **Shared folder.** *Control Panel → Privilege → Shared Folders → Create*: `agric-cop`, on the RAID volume.
-   Give `agriccop` read/write.
+1. **User.** *Control Panel → Privilege → Users → Create*: `agric_cop`. Note its UID and GID: with SSH turned on,
+   `ssh admin@<nas> id agric_cop` prints them (for example `uid=1050 gid=1050`; group `everyone` is often 100).
+2. **Shared folder.** *Control Panel → Privilege → Shared Folders → Create*: `agric_cop_data`, on the RAID volume.
+   Give `agric_cop` read/write.
 3. **NFS service.** *Control Panel → Network & File Services → NFS Service*: tick **Enable NFS v4 service**.
-4. **NFS access.** *Shared Folders → `agric-cop` → Edit Shared Folder Permission → NFS host access*:
+4. **NFS access.** *Shared Folders → `agric_cop_data` → Edit Shared Folder Permission → NFS host access*:
    - Access: **allow**, host: the Ubuntu server's **IP address only**, permission: **read/write**.
-   - Squash: **Squash all users**, with anonymous UID/GID set to `agriccop`'s IDs. Every write from the server
-     then belongs to `agriccop`. (Alternatively *No squash*, and the folder must be owned by `NAS_UID`.)
+   - Squash: **Squash all users**, with anonymous UID/GID set to `agric_cop`'s IDs. Every write from the server
+     then belongs to `agric_cop`. (Alternatively *No squash*, and the folder must be owned by `NAS_UID`.)
 5. **Snapshots.** *Storage & Snapshots → the volume → Snapshot → Schedule*: hourly, keep 7 days at least.
-6. **Off-site backup.** *Hybrid Backup Sync 3*: a daily job for `agric-cop` to another NAS or cloud storage.
+6. **Off-site backup.** *Hybrid Backup Sync 3*: a daily job for `agric_cop_data` to another NAS or cloud storage.
 
 ## 3. Prepare the Ubuntu server
 
@@ -86,9 +86,9 @@ Do this before Docker is involved: it separates NAS problems from application pr
 
 ```bash
 NAS=192.168.1.50                      # the NAS's IP
-showmount -e $NAS                     # lists the exports, e.g. /agric-cop (NFS v3 listing; v4 uses the same path)
+showmount -e $NAS                     # lists the exports, e.g. /agric_cop_data (NFS v3 listing; v4 uses the same path)
 sudo mkdir -p /mnt/nfs-test
-sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric-cop /mnt/nfs-test
+sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric_cop_data /mnt/nfs-test
 # write as the user the API will run as (NAS_UID / NAS_GID)
 sudo setpriv --reuid=1050 --regid=1050 --clear-groups touch /mnt/nfs-test/hello && ls -ln /mnt/nfs-test
 sudo rm /mnt/nfs-test/hello && sudo umount /mnt/nfs-test
@@ -114,8 +114,8 @@ Set at least:
 |---|---|
 | `DB_PASSWORD` | the random password |
 | `NAS_ADDR` | the NAS's IP address (not its name) |
-| `NAS_EXPORT` | the export path from `showmount -e`, e.g. `/agric-cop` |
-| `NAS_UID`, `NAS_GID` | `agriccop`'s IDs from step 2.1 |
+| `NAS_EXPORT` | the export path from `showmount -e`, e.g. `/agric_cop_data` |
+| `NAS_UID`, `NAS_GID` | `agric_cop`'s IDs from step 2.1 |
 | `STORAGE_ID` | the `uuidgen` value. Keep a copy: it identifies this installation's share |
 | `SITE_ADDRESS` | the site's DNS name, for HTTPS |
 | `PUBLIC_URL` | `https://` + that name: links in emails point here |
@@ -303,7 +303,7 @@ Back up the database first.
 From an installation that kept files in `backend/storage`:
 
 ```bash
-sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric-cop /mnt/nfs-test
+sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric_cop_data /mnt/nfs-test
 sudo rsync -a --info=progress2 /path/to/old/backend/storage/ /mnt/nfs-test/ --exclude 'datasets/*/map*'
 sudo chown -R 1050:1050 /mnt/nfs-test && sudo umount /mnt/nfs-test
 docker compose exec api python manage.py init-storage && docker compose exec api python manage.py check-storage

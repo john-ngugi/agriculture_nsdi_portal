@@ -109,4 +109,4 @@ volumes:
     driver_opts:
       type: nfs
       o: "addr=${NAS_ADDR:?Set NAS_ADDR in deploy/.env},${NAS_NFS_OPTIONS:-nfsvers=4.1,rw,hard,noatime,timeo=600}"
-      device: ":${NAS_EXPORT:-/agric-cop}"
+      device: ":${NAS_EXPORT:-/agric_cop_data}"
