@@ -1,6 +1,10 @@
 # Agric CoP in production. Settings come from deploy/.env (copy .env.example); setup steps: deploy/UBUNTU.md.
 #   docker compose up -d --build                    web app on HTTP_PORT
 #   docker compose --profile https up -d --build    plus HTTPS with Caddy on 80/443
+# Every volume is a folder on the server with an absolute path (DATA_DIR and NAS_MOUNT in .env):
+#   ${DATA_DIR}/pgdata   database        ${DATA_DIR}/cache   map previews, uploads in progress
+#   ${DATA_DIR}/caddy    HTTPS certificates
+#   ${NAS_MOUNT}         uploaded files: the NAS share, mounted by the server (/etc/fstab, deploy/UBUNTU.md step 4)
 name: agric-cop
 
 services:
@@ -11,7 +15,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in deploy/.env}
       POSTGRES_DB: agric_cop
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ${DATA_DIR:-/agric_cop}/pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agric_cop -d agric_cop"]
       interval: 10s
@@ -52,8 +56,14 @@ services:
       CACHE_DIR: /cache
       TMPDIR: /cache
     volumes:
-      - nas-data:/data
-      - cache:/cache
+      # rslave: the NAS mount (an automount, step 4) reaches the container even when it happens after the start
+      - type: bind
+        source: ${NAS_MOUNT:-/agric_cop_data}
+        target: /data
+        bind:
+          propagation: rslave
+          create_host_path: false
+      - ${DATA_DIR:-/agric_cop}/cache:/cache
     depends_on:
       db:
         condition: service_healthy
@@ -93,20 +103,8 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
+      - ${DATA_DIR:-/agric_cop}/caddy:/data
     depends_on:
       - web
     restart: unless-stopped
 
-volumes:
-  pgdata: {}
-  cache: {}
-  caddy-data: {}
-  # The NAS share, mounted by Docker itself. If the NAS can't be reached the API container does not start,
-  # so files are never written to the server's own disk by mistake.
-  nas-data:
-    driver: local
-    driver_opts:
-      type: nfs
-      o: "addr=${NAS_ADDR:?Set NAS_ADDR in deploy/.env},${NAS_NFS_OPTIONS:-nfsvers=4.1,rw,hard,noatime,timeo=600}"
-      device: ":${NAS_EXPORT:-/agric_cop_data}"

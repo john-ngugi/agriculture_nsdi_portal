@@ -1,7 +1,15 @@
 # Production setup on Ubuntu with a QNAP NAS
 
 Agric CoP runs in Docker on one Ubuntu server. Uploaded files are stored on a QNAP NAS shared folder, mounted
-over NFS. If the NAS is not there, files are refused: they are never written to the server's own disk.
+on the server over NFS at `/agric_cop_data`. If the NAS is not there, files are refused: they are never written to
+the server's own disk. Every Docker volume is a folder on the server with an absolute path:
+
+| Server folder | Container | Holds |
+|---|---|---|
+| `/agric_cop_data` (`NAS_MOUNT`) | api: `/data` | Uploaded files: the NAS share |
+| `/agric_cop/pgdata` (`DATA_DIR`) | db | PostgreSQL database |
+| `/agric_cop/cache` | api: `/cache` | Map previews, uploads in progress (can be deleted) |
+| `/agric_cop/caddy` | caddy | HTTPS certificates |
 
 ```
               browser
@@ -11,9 +19,9 @@ over NFS. If the NAS is not there, files are refused: they are never written to 
    │                              │                             │
    │                              ▼                             │
    │                 api (FastAPI) ───────► db (PostGIS)        │
-   │                    │      │               └ local volume   │
-   │       local volume ┘      │ NFS volume                     │
-   │    /cache: map previews,  │ /data: uploaded files          │
+   │                    │      │        /agric_cop/pgdata       │
+   │   /agric_cop/cache ┘      │ /agric_cop_data (NFS mount)    │
+   │    map previews,          │ uploaded files                 │
    │    uploads in progress    │                                │
    └───────────────────────────┼────────────────────────────────┘
                                ▼
@@ -25,9 +33,9 @@ over NFS. If the NAS is not there, files are refused: they are never written to 
 
 | Situation | What happens |
 |---|---|
-| NAS unreachable when the API container starts | Docker can't mount the NFS volume, so the API container does not start |
+| NAS unreachable when the API container starts | The automount can't attach the share, so reading `/agric_cop_data` fails. The API starts, but every upload, download and deletion gets `503` until the NAS is back; then the automount attaches it without a restart |
 | NAS lost while running | Every file operation is checked first (marker file, test write, 3-second limit). Uploads, downloads and deletions get `503 File storage is unavailable`. `/api/health` returns 503 and Docker marks the container unhealthy. The catalogue, dashboard and map keep working: they only need the database |
-| Wrong or empty folder mounted (for example a volume recreated without its NFS settings) | The marker file `.agric-cop-storage` holding this installation's `STORAGE_ID` is missing, so nothing is written |
+| Wrong or empty folder mounted (for example the fstab line missing or mistyped) | The marker file `.agric-cop-storage` holding this installation's `STORAGE_ID` is missing, so nothing is written |
 | NAS comes back | Uploads work again within seconds, without a restart |
 
 Files are written to `.tmp` on the share first and renamed into place, so an interrupted upload never leaves a
@@ -80,21 +88,40 @@ sudo usermod -aG docker "$USER"      # log out and in again afterwards
 sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw enable
 ```
 
-## 4. Test the NAS from the server
+## 4. Mount the NAS on the server
 
 Do this before Docker is involved: it separates NAS problems from application problems.
 
+**4.1 Test by hand.** `showmount -e` often lists nothing when only NFS v4 is on; mounting the NAS root shows the
+exports instead.
+
 ```bash
 NAS=192.168.1.50                      # the NAS's IP
-showmount -e $NAS                     # lists the exports, e.g. /agric_cop_data (NFS v3 listing; v4 uses the same path)
+nc -vz $NAS 2049                      # must succeed
 sudo mkdir -p /mnt/nfs-test
+sudo mount -t nfs4 $NAS:/ /mnt/nfs-test && ls -l /mnt/nfs-test && sudo umount /mnt/nfs-test   # lists agric_cop_data
 sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric_cop_data /mnt/nfs-test
-# write as the user the API will run as (NAS_UID / NAS_GID)
+# write as the user the API will run as (NAS_UID / NAS_GID): the file must end up owned by agric_cop's IDs
 sudo setpriv --reuid=1050 --regid=1050 --clear-groups touch /mnt/nfs-test/hello && ls -ln /mnt/nfs-test
 sudo rm /mnt/nfs-test/hello && sudo umount /mnt/nfs-test
 ```
 
-`Permission denied` here means the QNAP NFS permissions or squash settings (step 2.4) need fixing.
+`access denied by server` or `Permission denied` here means the QNAP NFS host access or squash settings (step 2.4)
+need fixing.
+
+**4.2 Mount it permanently at `/agric_cop_data`.** An *automount*: systemd mounts the share when it is first used,
+and retries whenever the NAS comes back, so a NAS that starts after the server needs no action.
+
+```bash
+sudo mkdir -p /agric_cop_data
+echo "$NAS:/agric_cop_data /agric_cop_data nfs4 nfsvers=4.1,rw,hard,noatime,timeo=600,_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=30 0 0" \
+  | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo systemctl restart remote-fs.target
+ls -la /agric_cop_data && findmnt /agric_cop_data   # shows the NAS (nfs4) after the ls
+```
+
+Don't copy anything into `/agric_cop_data` by hand unless `findmnt /agric_cop_data` shows the NAS: it would go to
+the server's own disk. The portal never writes there without the marker file that only the NAS holds (step 6).
 
 ## 5. Install Agric CoP
 
@@ -103,6 +130,10 @@ sudo mkdir -p /opt/agric-cop && sudo chown "$USER" /opt/agric-cop
 git clone https://github.com/john-ngugi/agriculture_nsdi_portal.git /opt/agric-cop
 cd /opt/agric-cop/deploy
 cp .env.example .env && chmod 600 .env
+# The server folders for the database, cache and HTTPS certificates (DATA_DIR). The cache must belong to
+# the user the API runs as (NAS_UID:NAS_GID); Docker creates the other two's contents itself.
+sudo mkdir -p /agric_cop/pgdata /agric_cop/caddy
+sudo install -d -o 1050 -g 1050 /agric_cop/cache
 openssl rand -base64 32               # → DB_PASSWORD
 uuidgen                               # → STORAGE_ID
 nano .env
@@ -113,8 +144,8 @@ Set at least:
 | Setting | Value |
 |---|---|
 | `DB_PASSWORD` | the random password |
-| `NAS_ADDR` | the NAS's IP address (not its name) |
-| `NAS_EXPORT` | the export path from `showmount -e`, e.g. `/agric_cop_data` |
+| `DATA_DIR` | `/agric_cop` (database, cache, certificates) |
+| `NAS_MOUNT` | `/agric_cop_data` (where step 4.2 mounts the NAS) |
 | `NAS_UID`, `NAS_GID` | `agric_cop`'s IDs from step 2.1 |
 | `STORAGE_ID` | the `uuidgen` value. Keep a copy: it identifies this installation's share |
 | `SITE_ADDRESS` | the site's DNS name, for HTTPS |
@@ -131,8 +162,10 @@ docker compose ps                     # db healthy; api "unhealthy" until the ne
 ## 6. Mark the share as this installation's file store
 
 Once only. It writes `.agric-cop-storage` (holding `STORAGE_ID`) to the share and checks that the API can write.
+First make sure the NAS really is mounted: otherwise the marker would land on the server's own disk.
 
 ```bash
+ls /agric_cop_data >/dev/null && findmnt /agric_cop_data   # must show nfs4 and the NAS's address
 docker compose exec api python manage.py init-storage
 curl -s http://127.0.0.1/api/health   # {"status":"ok","database":true,"storage":true}
 ```
@@ -227,18 +260,18 @@ container's port and pass the `Host` and `X-Forwarded-Proto` headers.
 
 Worth doing once before going live.
 
-1. **NAS unreachable at start:** turn off the NFS service on the QNAP, then
-   `docker compose down && docker compose up -d`. The API container fails with *error while mounting volume*.
-   Turn NFS back on and run `docker compose up -d`.
+1. **NAS unreachable at start:** turn off the NFS service on the QNAP and reboot the server. The site opens,
+   uploads show "File storage is unavailable" and `/api/health` returns 503. Turn NFS back on: within a minute
+   uploads work again, without a restart.
 2. **NAS lost while running:** block the NAS (QNAP NFS host access: remove the server, or unplug its network).
    Within about 5 seconds an upload in the web app shows "File storage is unavailable", `/api/health` returns 503,
    and the catalogue still opens. Restore access: uploads work again without a restart.
 3. **Check every stored file:** `docker compose exec api python manage.py check-storage`.
 
-## 11. Start after a reboot, even when the NAS is late
+## 11. Start after a reboot
 
-Docker restarts the containers at boot, but if the NAS was not reachable at that moment the API container stays
-stopped. This service keeps trying every minute until the NAS is reachable:
+Docker restarts the containers at boot, and the automount (step 4.2) attaches the NAS whenever it is reachable.
+This service also brings the stack up after a reboot, and retries every minute if something fails to start:
 
 ```bash
 sudo tee /etc/systemd/system/agric-cop.service >/dev/null <<'EOF'
@@ -303,9 +336,9 @@ Back up the database first.
 From an installation that kept files in `backend/storage`:
 
 ```bash
-sudo mount -t nfs4 -o nfsvers=4.1,hard $NAS:/agric_cop_data /mnt/nfs-test
-sudo rsync -a --info=progress2 /path/to/old/backend/storage/ /mnt/nfs-test/ --exclude 'datasets/*/map*'
-sudo chown -R 1050:1050 /mnt/nfs-test && sudo umount /mnt/nfs-test
+findmnt /agric_cop_data                # must show the NAS first
+sudo rsync -a --info=progress2 /path/to/old/backend/storage/ /agric_cop_data/ --exclude 'datasets/*/map*'
+sudo chown -R 1050:1050 /agric_cop_data
 docker compose exec api python manage.py init-storage && docker compose exec api python manage.py check-storage
 ```
 
@@ -315,14 +348,15 @@ Map previews (`map1` folders) are left out: they are rebuilt in the local cache 
 
 | Symptom | Cause and fix |
 |---|---|
-| `error while mounting volume ... connection timed out` | NAS unreachable: check `NAS_ADDR`, the network, and that NFS v4 is on (step 4) |
-| `... permission denied` (mount) | The QNAP NFS host access does not include this server's IP |
+| `ls /agric_cop_data` hangs or `findmnt` shows no nfs4 | NAS unreachable: check the IP in `/etc/fstab`, the network (`nc -vz <NAS> 2049`) and that NFS v4 is on (step 4) |
+| `access denied by server while mounting` | The QNAP NFS host access does not include the IP this server connects from (`ip route get <NAS>`) |
+| api won't start: `bind source path does not exist` | `/agric_cop_data` (or `NAS_MOUNT`) is missing: step 4.2 |
+| api logs `Permission denied: '/cache/...'` | `sudo chown 1050:1050 /agric_cop/cache` (your `NAS_UID`:`NAS_GID`) |
 | `init-storage`: "can't write to /data" | Squash settings or folder owner on the QNAP; or `NAS_UID`/`NAS_GID` differ from the user the share allows |
 | `init-storage`: "already belongs to STORAGE_ID ..." | The share was set up by another installation. Use its `STORAGE_ID`, or another share |
 | Uploads say "File storage is unavailable" | `docker compose logs api | grep -i storage` gives the reason: marker missing, not answering, or not writable |
-| Changed `NAS_ADDR` or `NAS_EXPORT` has no effect | Docker keeps the volume's first settings: `docker compose down`, `docker volume rm agric-cop_nas-data`, `docker compose up -d` (the files on the NAS are not touched) |
 | Reset emails don't arrive | `docker compose exec api python manage.py send-test-email you@example.org` shows the mail server's answer; then check the spam folder and SPF/DKIM (step 8.3) |
 | Reset links point to the wrong address | Set `PUBLIC_URL` in `.env`, then `docker compose up -d` |
-| API exits with "Refusing to start in production: this database was used in demo mode" | The database holds the demo accounts (public passwords) or sample data. Production needs a database that never ran in demo mode: `docker compose down`, `docker volume rm agric-cop_pgdata` (this deletes the database), `docker compose up -d`, then steps 6–7 again |
+| API exits with "Refusing to start in production: this database was used in demo mode" | The database holds the demo accounts (public passwords) or sample data. Production needs a database that never ran in demo mode: `docker compose down`, `sudo rm -rf /agric_cop/pgdata && sudo mkdir /agric_cop/pgdata` (this deletes the database), `docker compose up -d`, then steps 6–7 again |
 | `/api/docs` returns 404 | The interactive API docs are off in production. Set `API_DOCS=true` in `.env` to serve them |
 | Large uploads fail at the proxy | Raise `MAX_UPLOAD_MB` in `.env`, then `docker compose up -d` |

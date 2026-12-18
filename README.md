@@ -353,7 +353,7 @@ backend/
   app/seed_data/         Sample datasets and demo accounts
   tests/                 API, storage and password reset tests
 deploy/
-  docker-compose.yml     Production stack: PostGIS, API, web (nginx), optional Caddy for HTTPS; NAS volume
+  docker-compose.yml     Production stack: PostGIS, API, web (nginx), optional Caddy for HTTPS; volumes are absolute server folders (/agric_cop, NAS at /agric_cop_data)
   web.Dockerfile         Web app image (Vite build served by nginx)
   nginx.conf.template    Serves the app, forwards /api, streams large uploads
   .env.example           Production settings (copy to deploy/.env)
